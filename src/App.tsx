@@ -3,21 +3,25 @@ import {
   Briefcase,
   Database,
   GitBranch,
+  Layers,
   Menu,
   Network,
+  Server,
   Shield,
   X,
 } from 'lucide-react';
-import type { EcosystemSnapshot } from './shared/types.ts';
+import type { EcosystemSnapshot, SovereignClientSession } from './shared/types.ts';
 import { WorldTreeView } from './components/WorldTreeView.tsx';
 import { ExcaliburView } from './components/ExcaliburView.tsx';
 import { BifrostView } from './components/BifrostView.tsx';
 import { KbaExecutiveView } from './components/KbaExecutiveView.tsx';
 import { CloudBrainLedgerView } from './components/CloudBrainLedgerView.tsx';
+import { CartridgeVaultView } from './components/CartridgeVaultView.tsx';
+import { VpsControlPlaneView } from './components/VpsControlPlaneView.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 
-type WorkspaceView = 'worldtree' | 'excalibur' | 'bifrost' | 'kba' | 'cloudbrain';
+type WorkspaceView = 'worldtree' | 'excalibur' | 'bifrost' | 'vps' | 'kba' | 'cloudbrain' | 'vault';
 
 const NAV_ITEMS: Array<{
   id: WorkspaceView;
@@ -26,18 +30,27 @@ const NAV_ITEMS: Array<{
   icon: typeof Network;
 }> = [
   { id: 'worldtree', label: 'World Tree', section: 'Command Center', icon: Network },
-  { id: 'excalibur', label: 'Excalibur Gate', section: 'Authority Chain', icon: Shield },
-  { id: 'bifrost', label: 'Bifrost Bridge', section: 'Transport Plane', icon: GitBranch },
-  { id: 'kba', label: 'KBA Executive', section: 'Enterprise Cartridge', icon: Briefcase },
-  { id: 'cloudbrain', label: '2-Mind CloudBrain', section: 'NotebookLM · Open-Notebooks · HTMX', icon: Database },
+  { id: 'excalibur', label: 'Excalibur Gate', section: 'Bio-Auth · Authority Chain', icon: Shield },
+  { id: 'bifrost', label: 'Bifrost Bridge', section: 'Realms · Edge Nodes', icon: GitBranch },
+  { id: 'vps', label: 'VPS Control Plane', section: 'Shadow · Epoch · Crystal', icon: Server },
+  { id: 'vault', label: 'Cartridge Vault', section: 'Enterprises · Guild Board', icon: Layers },
+  { id: 'kba', label: 'KBA Executive', section: 'Kickbox Audio Cartridge', icon: Briefcase },
+  {
+    id: 'cloudbrain',
+    label: '2-Mind CloudBrain',
+    section: 'NotebookLM · Open-Notebooks · HTMX',
+    icon: Database,
+  },
 ];
 
-const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v3';
+const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v6';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('worldtree');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<EcosystemSnapshot | null>(null);
+  // Held strictly in React memory (never localStorage/sessionStorage)
+  const [sovereignSession, setSovereignSession] = useState<SovereignClientSession | null>(null);
   const [streamState, setStreamState] = useState<'Connecting' | 'Projected' | 'Cached'>('Connecting');
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -59,7 +72,16 @@ export default function App() {
         const cached = localStorage.getItem(SNAPSHOT_CACHE_KEY);
         if (cached) {
           const parsed = JSON.parse(cached) as EcosystemSnapshot;
-          if (parsed?.twinBrain) {
+          if (
+            parsed?.twinBrain &&
+            parsed?.nodes &&
+            parsed?.cartridges &&
+            parsed?.authSummary &&
+            parsed?.authorityCertificate &&
+            parsed?.shadowSessions &&
+            parsed?.vpsAspects &&
+            parsed?.inferenceRouting
+          ) {
             setSnapshot(parsed);
             setStreamState('Cached');
             return;
@@ -71,6 +93,20 @@ export default function App() {
       setLoadError(err instanceof Error ? err.message : 'Unable to reach Cybertronia Hub');
     }
   }, []);
+
+  const handleSealVault = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (sovereignSession?.leaseId) {
+        headers.Authorization = `Bearer ${sovereignSession.leaseId}`;
+        headers['X-Camelot-Lease-ID'] = sovereignSession.leaseId;
+      }
+      await fetch('/api/auth/seal', { method: 'POST', headers });
+    } finally {
+      setSovereignSession(null);
+      await fetchSnapshot();
+    }
+  }, [sovereignSession, fetchSnapshot]);
 
   useEffect(() => {
     void fetchSnapshot();
@@ -155,7 +191,12 @@ export default function App() {
         </nav>
 
         <div className="p-5 border-t border-white/10 text-xs font-mono text-neutral-500 space-y-1">
-          <div className="text-neutral-300">Cybertronia VPS Hub</div>
+          <div className="flex items-center justify-between text-neutral-300">
+            <span>Cybertronia Hub</span>
+            <span className={sovereignSession ? 'text-emerald-400' : 'text-neutral-500'}>
+              {sovereignSession ? 'Lease Active' : 'Sealed'}
+            </span>
+          </div>
           <div>Projection: {streamState}</div>
           <div className="tabular-nums">
             Baseline {snapshot?.hub.version ?? 'v2.0.0'} · Epoch{' '}
@@ -275,10 +316,37 @@ export default function App() {
                 <WorldTreeView snapshot={snapshot} onNavigate={setActiveView} />
               )}
               {activeView === 'excalibur' && (
-                <ExcaliburView snapshot={snapshot} onRefresh={fetchSnapshot} />
+                <ExcaliburView
+                  snapshot={snapshot}
+                  sovereignSession={sovereignSession}
+                  onSessionChange={setSovereignSession}
+                  onSealVault={handleSealVault}
+                  onRefresh={fetchSnapshot}
+                />
               )}
               {activeView === 'bifrost' && (
-                <BifrostView snapshot={snapshot} onRefresh={fetchSnapshot} />
+                <BifrostView
+                  snapshot={snapshot}
+                  sovereignSession={sovereignSession}
+                  onNavigateToExcalibur={() => setActiveView('excalibur')}
+                  onRefresh={fetchSnapshot}
+                />
+              )}
+              {activeView === 'vps' && (
+                <VpsControlPlaneView
+                  snapshot={snapshot}
+                  sovereignSession={sovereignSession}
+                  onNavigateToExcalibur={() => setActiveView('excalibur')}
+                  onRefresh={fetchSnapshot}
+                />
+              )}
+              {activeView === 'vault' && (
+                <CartridgeVaultView
+                  snapshot={snapshot}
+                  sovereignSession={sovereignSession}
+                  onNavigate={setActiveView}
+                  onRefresh={fetchSnapshot}
+                />
               )}
               {activeView === 'kba' && (
                 <KbaExecutiveView snapshot={snapshot} onRefresh={fetchSnapshot} />

@@ -1,33 +1,55 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CANONICAL_DOCS,
   CANONICAL_DOC_CONTENT,
+  EXCALIBUR_AUTH_MANIFEST,
+  INITIAL_CARTRIDGES,
   INITIAL_CONTEXT_PACKETS,
+  INITIAL_GUILD_CONTRACTS,
   INITIAL_KBA_ENVELOPES,
   INITIAL_MEMORY_NODES,
   INITIAL_MISSIONS,
+  INITIAL_NODES,
   INITIAL_NOTEBOOKS,
   INITIAL_REALMS,
   INITIAL_ROUTES,
+  INITIAL_SHADOW_SESSIONS,
+  INITIAL_VPS_ASPECTS,
+  INTEGRATION_CRYSTAL,
   SWARM_KNIGHTS,
   SYSTEM_MANIFEST,
   WEBMCP_MANIFEST,
+  buildInitialInferenceRouters,
   sha256Short,
 } from './src/server/kernelData.ts';
 import type {
+  AuthorityEpochCertificate,
   BifrostRealm,
   BifrostRoute,
+  CartridgeMetadata,
   ContextPacket,
   EcosystemSnapshot,
+  GuildContract,
+  InferenceDispatchAttempt,
+  InferenceDispatchResult,
+  InferenceRouterId,
+  InferenceRouterNode,
+  InferenceRouterStrategy,
   KbaAudioEnvelope,
   MemoryNode,
   MissionProposal,
+  NodeRecord,
   NotebookEntry,
   ReceiptLedgerEntry,
   RiskTier,
+  ShadowEffect,
+  ShadowSession,
+  SovereignClientSession,
+  VpsHubAspect,
 } from './src/shared/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,6 +67,13 @@ let lastReconciledAt = new Date().toISOString();
 const missions = new Map<string, MissionProposal>(INITIAL_MISSIONS.map((m) => [m.id, { ...m }]));
 const realms = new Map<string, BifrostRealm>(INITIAL_REALMS.map((r) => [r.id, { ...r }]));
 const routes = new Map<string, BifrostRoute>(INITIAL_ROUTES.map((r) => [r.id, { ...r }]));
+const nodes = new Map<string, NodeRecord>(INITIAL_NODES.map((n) => [n.id, { ...n }]));
+const cartridges = new Map<string, CartridgeMetadata>(
+  INITIAL_CARTRIDGES.map((c) => [c.id, { ...c }]),
+);
+const guildContracts = new Map<string, GuildContract>(
+  INITIAL_GUILD_CONTRACTS.map((g) => [g.id, { ...g }]),
+);
 const kbaEnvelopes = new Map<string, KbaAudioEnvelope>(
   INITIAL_KBA_ENVELOPES.map((e) => [e.id, { ...e }]),
 );
@@ -55,9 +84,341 @@ const notebookStore = new Map<string, NotebookEntry>(
 const contextPackets = new Map<string, ContextPacket>(
   INITIAL_CONTEXT_PACKETS.map((p) => [p.id, { ...p }]),
 );
+const shadowSessions = new Map<string, ShadowSession>(
+  INITIAL_SHADOW_SESSIONS.map((s) => [
+    s.id,
+    { ...s, effects: s.effects.map((e) => ({ ...e })) },
+  ]),
+);
+const vpsAspects = new Map<string, VpsHubAspect>(
+  INITIAL_VPS_ASPECTS.map((a) => [a.id, { ...a }]),
+);
+const inferenceRouters = new Map<InferenceRouterId, InferenceRouterNode>(
+  buildInitialInferenceRouters().map((r) => [r.id, { ...r }]),
+);
+const ALLOWED_INFERENCE_STRATEGIES = new Set<InferenceRouterStrategy>([
+  'priority',
+  'round-robin',
+  'context-optimized',
+  'p2c',
+  'context-relay',
+]);
+let inferenceStrategy: InferenceRouterStrategy = 'priority';
+let inferenceZeroDowntimeFailover = true;
+const INFERENCE_COOLDOWN_SECONDS = 60;
+let inferenceRoundRobinCursor = 0;
+const inferenceDispatches: InferenceDispatchResult[] = [];
+
+function getOrderedInferenceRouters(): InferenceRouterNode[] {
+  return Array.from(inferenceRouters.values()).sort((a, b) => a.priority - b.priority);
+}
+
+async function probeInferenceRouter(router: InferenceRouterNode): Promise<InferenceRouterNode> {
+  const checkedAt = new Date().toISOString();
+  if (router.quarantined) {
+    router.status = 'quarantined';
+    router.lastCheckedAt = checkedAt;
+    router.lastError = 'Quarantined by Sir Heimdall';
+    return router;
+  }
+
+  const probeUrl = `${router.endpoint}${router.healthPath}`;
+  const start = Date.now();
+  try {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (process.env.INFERENCE_ROUTER_API_KEY) {
+      headers.Authorization = `Bearer ${process.env.INFERENCE_ROUTER_API_KEY}`;
+    }
+    const res = await fetch(probeUrl, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(1500),
+    });
+    router.latencyMs = Date.now() - start;
+    router.lastCheckedAt = checkedAt;
+    if (res.status < 500) {
+      router.status = 'live';
+      router.lastError = null;
+    } else {
+      router.status = 'unreachable';
+      router.lastError = `HTTP ${res.status}`;
+    }
+  } catch (err) {
+    router.latencyMs = Date.now() - start;
+    router.lastCheckedAt = checkedAt;
+    router.status = 'unreachable';
+    const cause = (err as { cause?: { code?: string } })?.cause;
+    router.lastError = cause?.code || (err instanceof Error ? err.name : 'Connection failed');
+  }
+  return router;
+}
+
+// Server-only Ed25519 keypair for Camelot-VPS authority-epoch/1 certificates & bifrost/1 envelopes
+const EPOCH_KEYPAIR = crypto.generateKeyPairSync('ed25519');
+const SIGNER_PUBLIC_KEY_HEX = EPOCH_KEYPAIR.publicKey
+  .export({ type: 'spki', format: 'der' })
+  .subarray(-32)
+  .toString('hex');
+
+const ALLOWED_BIFROST_LANES = new Set([
+  'P0_CRITICAL',
+  'P1_ACTIONABLE',
+  'P2_DIGEST',
+  'P3_TELEMETRY',
+  'P4_RETRY',
+  'RESERVE',
+]);
+const ALLOWED_SHADOW_KINDS = new Set<ShadowEffect['kind']>([
+  'vfs_diff',
+  'wasm_pill',
+  'policy_probe',
+  'net_egress',
+]);
+
+function sha256Full(input: string): string {
+  return crypto.createHash('sha256').update(input).digest('hex');
+}
+
+function canonicalEpochPayload(cert: Omit<AuthorityEpochCertificate, 'signature'>): string {
+  return JSON.stringify({
+    schemaVersion: cert.schemaVersion,
+    certificateId: cert.certificateId,
+    epoch: cert.epoch,
+    activeBrain: cert.activeBrain,
+    previousBrain: cert.previousBrain,
+    promotionMode: cert.promotionMode,
+    promotedAt: cert.promotedAt,
+    reason: cert.reason,
+    receiptHeadSequence: cert.receiptHeadSequence,
+    stateDigest: cert.stateDigest,
+    signerPublicKey: cert.signerPublicKey,
+  });
+}
+
+function signAuthorityEpochCertificate(input: {
+  epoch: number;
+  activeBrain: 'open-notebook' | 'notebooklm';
+  previousBrain: 'open-notebook' | 'notebooklm' | null;
+  promotionMode: 'BOOTSTRAP' | 'PLANNED' | 'FAILOVER';
+  reason: string;
+}): AuthorityEpochCertificate {
+  const headHash = ledger[0]?.receiptHash || '0000000000000000';
+  const unsignedCert: Omit<AuthorityEpochCertificate, 'signature'> = {
+    schemaVersion: 'authority-epoch/1',
+    certificateId: crypto.randomUUID(),
+    epoch: input.epoch,
+    activeBrain: input.activeBrain,
+    previousBrain: input.previousBrain,
+    promotionMode: input.promotionMode,
+    promotedAt: new Date().toISOString(),
+    reason: input.reason,
+    receiptHeadSequence: eventSequence,
+    stateDigest: `sha256:${sha256Full(`${input.epoch}:${input.activeBrain}:${headHash}:${eventSequence}`)}`,
+    signerPublicKey: SIGNER_PUBLIC_KEY_HEX,
+  };
+  const signature = crypto
+    .sign(null, Buffer.from(canonicalEpochPayload(unsignedCert), 'utf8'), EPOCH_KEYPAIR.privateKey)
+    .toString('hex');
+  return { ...unsignedCert, signature };
+}
+
+function verifyAuthorityEpochCertificate(cert: AuthorityEpochCertificate): boolean {
+  if (
+    cert.schemaVersion !== 'authority-epoch/1' ||
+    !/^sha256:[0-9a-fA-F]{64}$/.test(cert.stateDigest) ||
+    !/^[0-9a-fA-F]{64}$/.test(cert.signerPublicKey) ||
+    !/^[0-9a-fA-F]{128}$/.test(cert.signature) ||
+    cert.signerPublicKey !== SIGNER_PUBLIC_KEY_HEX
+  ) {
+    return false;
+  }
+  const payload = canonicalEpochPayload(cert);
+  return crypto.verify(
+    null,
+    Buffer.from(payload, 'utf8'),
+    EPOCH_KEYPAIR.publicKey,
+    Buffer.from(cert.signature, 'hex'),
+  );
+}
+
+interface SignedBifrostEnvelope {
+  schema_version: 'bifrost/1';
+  lane: string;
+  routing: {
+    tenant_id: string;
+    workspace_id: string;
+    mission_id: string;
+    target: string;
+    correlation_id: string;
+    idempotency_key?: string;
+  };
+  payload_hash: string;
+  issued_at: string;
+  integrity: {
+    signer: string;
+    signer_public_key: string;
+    signature: string;
+  };
+}
+
+function canonicalBifrostEnvelopePayload(env: Omit<SignedBifrostEnvelope, 'integrity'> & { integrity: { signer: string; signer_public_key: string } }): string {
+  return JSON.stringify({
+    schema_version: env.schema_version,
+    lane: env.lane,
+    routing: env.routing,
+    payload_hash: env.payload_hash,
+    issued_at: env.issued_at,
+    signer: env.integrity.signer,
+    signer_public_key: env.integrity.signer_public_key,
+  });
+}
+
+function signBifrostEnvelope(input: {
+  lane: string;
+  tenant_id: string;
+  workspace_id: string;
+  mission_id: string;
+  target: string;
+  payload: string;
+}): SignedBifrostEnvelope {
+  const issuedAt = new Date().toISOString();
+  const correlationId = `corr_${crypto.randomBytes(6).toString('hex')}`;
+  const payloadHash = `sha256:${sha256Full(input.payload)}`;
+  const routing: SignedBifrostEnvelope['routing'] = {
+    tenant_id: input.tenant_id,
+    workspace_id: input.workspace_id,
+    mission_id: input.mission_id,
+    target: input.target,
+    correlation_id: correlationId,
+  };
+  if (input.lane !== 'P3_TELEMETRY') {
+    routing.idempotency_key = `sha256:${sha256Full(`${input.mission_id}:${input.target}:${payloadHash}:${issuedAt}`)}`;
+  }
+  const base = {
+    schema_version: 'bifrost/1' as const,
+    lane: input.lane,
+    routing,
+    payload_hash: payloadHash,
+    issued_at: issuedAt,
+    integrity: {
+      signer: 'camelot-vps-heimdall',
+      signer_public_key: SIGNER_PUBLIC_KEY_HEX,
+    },
+  };
+  const sigHex = crypto
+    .sign(null, Buffer.from(canonicalBifrostEnvelopePayload(base), 'utf8'), EPOCH_KEYPAIR.privateKey)
+    .toString('hex');
+  return {
+    ...base,
+    integrity: {
+      ...base.integrity,
+      signature: `ed25519:${sigHex}`,
+    },
+  };
+}
+
+function verifyBifrostEnvelope(env: unknown): { valid: boolean; reason: string } {
+  if (!env || typeof env !== 'object') {
+    return { valid: false, reason: 'Envelope must be a JSON object.' };
+  }
+  const candidate = env as Partial<SignedBifrostEnvelope>;
+  if (candidate.schema_version !== 'bifrost/1') {
+    return { valid: false, reason: 'Unsupported schema_version (expected bifrost/1).' };
+  }
+  if (!candidate.lane || !ALLOWED_BIFROST_LANES.has(candidate.lane)) {
+    return { valid: false, reason: 'Invalid Bifrost priority lane.' };
+  }
+  if (!candidate.payload_hash || !/^sha256:[0-9a-fA-F]{64}$/.test(candidate.payload_hash)) {
+    return { valid: false, reason: 'Invalid payload_hash format (expected sha256:<64hex>).' };
+  }
+  if (
+    !candidate.routing ||
+    typeof candidate.routing.tenant_id !== 'string' ||
+    typeof candidate.routing.workspace_id !== 'string' ||
+    typeof candidate.routing.mission_id !== 'string' ||
+    typeof candidate.routing.target !== 'string' ||
+    typeof candidate.routing.correlation_id !== 'string'
+  ) {
+    return { valid: false, reason: 'Missing required Bifrost routing fields.' };
+  }
+  if (
+    candidate.lane !== 'P3_TELEMETRY' &&
+    (!candidate.routing.idempotency_key ||
+      !/^sha256:[0-9a-fA-F]{64}$/.test(candidate.routing.idempotency_key))
+  ) {
+    return { valid: false, reason: 'Non-telemetry lanes require a sha256:<64hex> idempotency_key.' };
+  }
+  if (
+    !candidate.integrity ||
+    typeof candidate.integrity.signer !== 'string' ||
+    candidate.integrity.signer_public_key !== SIGNER_PUBLIC_KEY_HEX ||
+    typeof candidate.integrity.signature !== 'string' ||
+    !/^ed25519:[0-9a-fA-F]{128}$/.test(candidate.integrity.signature)
+  ) {
+    return { valid: false, reason: 'Missing or unrecognized Ed25519 integrity block.' };
+  }
+  const sigHex = candidate.integrity.signature.slice('ed25519:'.length);
+  const canonical = canonicalBifrostEnvelopePayload({
+    schema_version: 'bifrost/1',
+    lane: candidate.lane,
+    routing: candidate.routing,
+    payload_hash: candidate.payload_hash,
+    issued_at: String(candidate.issued_at || ''),
+    integrity: {
+      signer: candidate.integrity.signer,
+      signer_public_key: candidate.integrity.signer_public_key,
+    },
+  });
+  const ok = crypto.verify(
+    null,
+    Buffer.from(canonical, 'utf8'),
+    EPOCH_KEYPAIR.publicKey,
+    Buffer.from(sigHex, 'hex'),
+  );
+  return ok
+    ? { valid: true, reason: 'Ed25519 signature verified against Cybertronia Hub public key.' }
+    : { valid: false, reason: 'Ed25519 signature mismatch — envelope payload or routing was altered.' };
+}
+
+// Server-side cryptographic state for Excalibur Tri-Modal Bio-Auth (never minted on client)
+const VAULT_SALT = crypto.randomBytes(32).toString('hex');
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const pendingChallenges = new Map<
+  string,
+  { nonce: string; createdAt: number; expiresAt: number; targetDevice: string }
+>();
+const activeSessions = new Map<string, SovereignClientSession>();
 
 const ledger: ReceiptLedgerEntry[] = [];
 const sseClients = new Set<Response>();
+
+function pruneExpiredAuthState(): void {
+  const now = Date.now();
+  for (const [id, chal] of pendingChallenges.entries()) {
+    if (now > chal.expiresAt) pendingChallenges.delete(id);
+  }
+  for (const [leaseId, sess] of activeSessions.entries()) {
+    if (now > sess.expiresAt) activeSessions.delete(leaseId);
+  }
+}
+
+function extractVerifiedLease(req: Request): SovereignClientSession | null {
+  pruneExpiredAuthState();
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const leaseHeader =
+    typeof req.headers['x-camelot-lease-id'] === 'string'
+      ? req.headers['x-camelot-lease-id'].trim()
+      : '';
+  const token = bearerToken || leaseHeader;
+  if (!token) return null;
+  const session = activeSessions.get(token);
+  if (!session || Date.now() > session.expiresAt) {
+    if (session) activeSessions.delete(token);
+    return null;
+  }
+  return session;
+}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -129,7 +490,16 @@ appendReceipt({
   payload: { missionId: 'msn_003', verdict: 'Verified' },
 });
 
+let authorityCertificate: AuthorityEpochCertificate = signAuthorityEpochCertificate({
+  epoch: authorityEpoch,
+  activeBrain: 'open-notebook',
+  previousBrain: null,
+  promotionMode: 'BOOTSTRAP',
+  reason: 'Cybertronia VPS Hub bootstrap — Open-Notebooks sovereign local brain promoted with Ed25519 epoch certificate',
+});
+
 function buildSnapshot(): EcosystemSnapshot {
+  pruneExpiredAuthState();
   const mem = process.memoryUsage();
   const workingSetMb = Math.max(48, Math.round(mem.rss / (1024 * 1024)));
 
@@ -145,6 +515,14 @@ function buildSnapshot(): EcosystemSnapshot {
       activeWorkingSetMb: workingSetMb,
       authorityEpoch,
     },
+    authSummary: {
+      manifestId: EXCALIBUR_AUTH_MANIFEST.id,
+      challengePhrase: EXCALIBUR_AUTH_MANIFEST.challengePhrase,
+      activeSessionCount: activeSessions.size,
+      stepUpRequiredTiers: EXCALIBUR_AUTH_MANIFEST.stepUpRequiredTiers,
+      ttlSeconds: EXCALIBUR_AUTH_MANIFEST.ttlSeconds,
+    },
+    authorityCertificate,
     twinBrain: {
       authorityEpoch,
       canonicalSourceUrl: 'https://htmx-docs.vercel.app/',
@@ -188,6 +566,21 @@ function buildSnapshot(): EcosystemSnapshot {
     ),
     realms: Array.from(realms.values()),
     routes: Array.from(routes.values()),
+    inferenceRouting: {
+      strategy: inferenceStrategy,
+      zeroDowntimeFailover: inferenceZeroDowntimeFailover,
+      cooldownSeconds: INFERENCE_COOLDOWN_SECONDS,
+      routers: getOrderedInferenceRouters(),
+      recentDispatches: inferenceDispatches.slice(0, 12),
+    },
+    nodes: Array.from(nodes.values()),
+    cartridges: Array.from(cartridges.values()),
+    guildContracts: Array.from(guildContracts.values()),
+    shadowSessions: Array.from(shadowSessions.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    ),
+    vpsAspects: Array.from(vpsAspects.values()),
+    integrationCrystal: INTEGRATION_CRYSTAL,
     kbaEnvelopes: Array.from(kbaEnvelopes.values()).sort(
       (a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime(),
     ),
@@ -230,6 +623,383 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+
+  // --- EXCALIBUR HARDENED TRI-MODAL BIO-AUTH & SOVEREIGN LEASE PLANE ---
+  app.get('/api/auth/challenge', (_req: Request, res: Response) => {
+    pruneExpiredAuthState();
+    const challengeId = `chal_${crypto.randomBytes(8).toString('hex')}`;
+    const nonce = `0x${crypto.randomBytes(32).toString('hex')}`;
+    const now = Date.now();
+    const expiresAt = now + CHALLENGE_TTL_MS;
+
+    pendingChallenges.set(challengeId, {
+      nonce,
+      createdAt: now,
+      expiresAt,
+      targetDevice: EXCALIBUR_AUTH_MANIFEST.targetDevice,
+    });
+
+    res.json({
+      challengeId,
+      nonce,
+      challengePhrase: EXCALIBUR_AUTH_MANIFEST.challengePhrase,
+      targetDevice: EXCALIBUR_AUTH_MANIFEST.targetDevice,
+      expiresAt,
+      qrPayload: JSON.stringify({
+        challengeId,
+        nonce,
+        target: 'S26',
+        manifest: EXCALIBUR_AUTH_MANIFEST.id,
+      }),
+    });
+  });
+
+  app.post('/api/auth/verify-tri-modal', (req: Request, res: Response) => {
+    const start = Date.now();
+    pruneExpiredAuthState();
+
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const faceVector = Array.isArray(req.body?.faceVector) ? req.body.faceVector : [];
+    const voicePhrase = typeof req.body?.voicePhrase === 'string' ? req.body.voicePhrase.trim() : '';
+    const deviceSignature =
+      typeof req.body?.deviceSignature === 'string' ? req.body.deviceSignature.trim() : '';
+    const operator =
+      typeof req.body?.operator === 'string' && req.body.operator.trim()
+        ? req.body.operator.trim().slice(0, 80)
+        : 'VaShawn O. Head (Vizion)';
+
+    // 1. Validate & atomically consume single-use challenge nonce (blocks replay attacks)
+    const challenge = pendingChallenges.get(challengeId);
+    if (!challenge || Date.now() > challenge.expiresAt) {
+      if (challenge) pendingChallenges.delete(challengeId);
+      appendReceipt({
+        tenant: 'camelot-core',
+        actor: 'Excalibur Gate',
+        action: 'BIO_AUTH_DENIED',
+        path: '/api/auth/verify-tri-modal',
+        status: 'FAILURE',
+        durationMs: Date.now() - start,
+        summary: 'Denied tri-modal step-up: missing, expired, or replayed challenge nonce',
+        payload: { challengeId: challengeId || 'none' },
+      });
+      res.status(401).json({ error: 'Challenge nonce missing, expired, or already consumed.' });
+      return;
+    }
+    pendingChallenges.delete(challengeId);
+
+    // 2. Validate tri-modal payloads
+    const validFace =
+      faceVector.length >= 8 &&
+      faceVector.length <= 512 &&
+      faceVector.every((v: unknown) => typeof v === 'number' && Number.isFinite(v));
+    if (!validFace) {
+      res.status(400).json({ error: 'Valid numeric face vector (8–512 dims) is required.' });
+      return;
+    }
+
+    if (voicePhrase.toLowerCase() !== EXCALIBUR_AUTH_MANIFEST.challengePhrase.toLowerCase()) {
+      appendReceipt({
+        tenant: 'camelot-core',
+        actor: 'Excalibur Gate',
+        action: 'BIO_AUTH_VOICE_MISMATCH',
+        path: '/api/auth/verify-tri-modal',
+        status: 'FAILURE',
+        durationMs: Date.now() - start,
+        summary: `Voiceprint challenge phrase mismatch for operator ${operator}`,
+        payload: { operator },
+      });
+      res.status(401).json({
+        error: `Voiceprint challenge phrase mismatch. Expected: "${EXCALIBUR_AUTH_MANIFEST.challengePhrase}"`,
+      });
+      return;
+    }
+
+    if (deviceSignature.length < 16 || !deviceSignature.includes(challenge.nonce.slice(0, 12))) {
+      res.status(401).json({
+        error: 'Device binding signature must attest to the active server challenge nonce.',
+      });
+      return;
+    }
+
+    // 3. Salted server-side digest & CSPRNG Sovereign Lease issuance
+    const faceHash = sha256Short(`${VAULT_SALT}:face:${faceVector.map((n: number) => n.toFixed(4)).join(',')}`);
+    const voiceHash = sha256Short(`${VAULT_SALT}:voice:${voicePhrase}:${challenge.nonce}`);
+    const qrHash = sha256Short(`${VAULT_SALT}:device:${deviceSignature}`);
+
+    const leaseId = `EXCALIBUR_LEASE_${crypto.randomBytes(16).toString('hex').toUpperCase()}`;
+    const now = Date.now();
+    const session: SovereignClientSession = {
+      leaseId,
+      operator,
+      device: challenge.targetDevice,
+      authenticatedAt: now,
+      expiresAt: now + EXCALIBUR_AUTH_MANIFEST.ttlSeconds * 1000,
+      allowedCartridges: Array.from(cartridges.keys()),
+      biometrics: {
+        faceVectorHash: `0x${faceHash}`,
+        voiceprintHash: `0x${voiceHash}`,
+        qrSignature: `0x${qrHash}`,
+      },
+    };
+    activeSessions.set(leaseId, session);
+
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: 'Sentinel + Excalibur',
+      action: 'SOVEREIGN_LEASE_ISSUED',
+      path: '/api/auth/verify-tri-modal',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Issued server-verified Tri-Modal Sovereign Lease for ${operator} (${challenge.targetDevice})`,
+      payload: {
+        operator,
+        device: challenge.targetDevice,
+        faceHash,
+        voiceHash,
+        qrHash,
+      },
+    });
+    broadcastProjection('SOVEREIGN_LEASE_ISSUED');
+    res.json({
+      authenticated: true,
+      session,
+      receipt,
+    });
+  });
+
+  app.get('/api/auth/status', (req: Request, res: Response) => {
+    const session = extractVerifiedLease(req);
+    if (!session) {
+      res.status(401).json({ authenticated: false, message: 'No valid Sovereign Lease active.' });
+      return;
+    }
+    res.json({ authenticated: true, session });
+  });
+
+  app.post('/api/auth/seal', (req: Request, res: Response) => {
+    const start = Date.now();
+    const session = extractVerifiedLease(req);
+    if (session) {
+      activeSessions.delete(session.leaseId);
+    }
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: session?.operator || 'Sentinel',
+      action: 'SOVEREIGN_VAULT_SEALED',
+      path: '/api/auth/seal',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: 'Sealed Sovereign Vault and revoked active Tri-Modal Bio-Auth lease',
+      payload: { revoked: Boolean(session) },
+    });
+    broadcastProjection('VAULT_SEALED');
+    res.json({ sealed: true, receipt });
+  });
+
+  // --- EDGE NODE INVENTORY REGISTRY (/api/nodes — Excalibur_cmd-1 parity, lease-gated) ---
+  app.get('/api/nodes', (_req: Request, res: Response) => {
+    res.json(Array.from(nodes.values()));
+  });
+
+  app.post('/api/nodes', (req: Request, res: Response) => {
+    const start = Date.now();
+    const session = extractVerifiedLease(req);
+    if (!session) {
+      res.status(401).json({
+        error: 'Sovereign Lease required (X-Camelot-Lease-ID) to register edge nodes.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim().toLowerCase() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const role = typeof req.body?.role === 'string' ? req.body.role.trim() : 'Edge Worker Node';
+    const ip = typeof req.body?.ip === 'string' ? req.body.ip.trim() : '';
+    if (!/^[a-z0-9-]{3,40}$/.test(id) || name.length < 3 || !/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
+      res.status(400).json({ error: 'Valid node id (slug), name, and IPv4 address are required.' });
+      return;
+    }
+    const record: NodeRecord = {
+      id,
+      name,
+      role,
+      status: 'online',
+      ip,
+      load: 4.5,
+      lastSeen: new Date().toISOString(),
+    };
+    nodes.set(id, record);
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: session.operator,
+      action: 'NODE_REGISTERED',
+      path: '/api/nodes',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Registered edge node ${name} (${ip}) into Camelot Registry`,
+      payload: { id, ip },
+    });
+    broadcastProjection('NODE_REGISTERED');
+    res.status(201).json({ node: record, receipt });
+  });
+
+  app.post('/api/nodes/:id/action', (req: Request, res: Response) => {
+    const start = Date.now();
+    const session = extractVerifiedLease(req);
+    if (!session) {
+      res.status(401).json({
+        error: 'Step-Up Sovereign Lease required to isolate, reboot, or admit edge nodes.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const action = typeof req.body?.action === 'string' ? req.body.action : '';
+    const node = id ? nodes.get(id) : undefined;
+    if (!node) {
+      res.status(404).json({ error: 'Edge node not found' });
+      return;
+    }
+    if (action === 'isolate') {
+      node.status = 'isolated';
+    } else if (action === 'reboot') {
+      node.status = 'syncing';
+    } else if (action === 'admit') {
+      node.status = node.id === 'vps-hub-cybertronia' ? 'ACTIVE' : 'online';
+    } else {
+      res.status(400).json({ error: 'Unsupported node action (isolate | reboot | admit)' });
+      return;
+    }
+    node.lastSeen = new Date().toISOString();
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: `Sir Heimdall (${session.operator})`,
+      action: `NODE_${action.toUpperCase()}`,
+      path: `/api/nodes/${id}/action`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Node ${node.name} transitioned to ${node.status.toUpperCase()}`,
+      payload: { id, action, status: node.status },
+    });
+    broadcastProjection('NODE_UPDATED');
+    res.json({ node, receipt });
+  });
+
+  // --- REAL RSS EDGE TELEMETRY SSE (/api/telemetry — Excalibur_cmd-1 compatible, zero fake randoms) ---
+  app.get('/api/telemetry', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const emitTelemetry = () => {
+      pruneExpiredAuthState();
+      const mem = process.memoryUsage();
+      const rssMb = Math.round((mem.rss / (1024 * 1024)) * 10) / 10;
+      const ramCeilingMB = 4096;
+      const ramPercent = Math.round((rssMb / ramCeilingMB) * 1000) / 10;
+      const activeMissionLeases = Array.from(missions.values()).filter((m) => Boolean(m.leaseId)).length;
+      const payload = {
+        timestamp: Date.now(),
+        ramUsageMB: rssMb,
+        ramCeilingMB,
+        ramPercent,
+        activeLeases: activeMissionLeases + activeSessions.size,
+        activeBioAuthSessions: activeSessions.size,
+        authorityEpoch,
+        hardwareCeiling: '4GB_RAM_STRICT',
+        alerts: rssMb > 3686.4 ? ['Heaviside GC threshold exceeded (>90% of 4096 MB)'] : [],
+      };
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    emitTelemetry();
+    const timer = setInterval(emitTelemetry, 5000);
+    req.on('close', () => clearInterval(timer));
+  });
+
+  // --- CARTRIDGE VAULT & GUILD CONTRACTS ---
+  app.post('/api/cartridges/:id/toggle', (req: Request, res: Response) => {
+    const start = Date.now();
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const cart = id ? cartridges.get(id) : undefined;
+    if (!cart) {
+      res.status(404).json({ error: 'Cartridge not found' });
+      return;
+    }
+
+    const requiresLease = cart.riskTier === 'L4' || cart.riskTier === 'L5' || cart.status === 'LOCKED';
+    const session = extractVerifiedLease(req);
+    if (requiresLease && !session) {
+      res.status(401).json({
+        error: `Sovereign Bio-Auth Lease required to unlock or toggle ${cart.name} (${cart.riskTier}).`,
+        stepUpRequired: true,
+      });
+      return;
+    }
+
+    cart.status = cart.status === 'ACTIVE' ? 'UNLOCKED' : 'ACTIVE';
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: session?.operator || 'Arthur',
+      action: cart.status === 'ACTIVE' ? 'CARTRIDGE_MOUNTED' : 'CARTRIDGE_STANDBY',
+      path: `/api/cartridges/${id}/toggle`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `${cart.status === 'ACTIVE' ? 'Mounted' : 'Set standby for'} cartridge ${cart.name} (${cart.code})`,
+      payload: { id, status: cart.status, riskTier: cart.riskTier },
+    });
+    broadcastProjection('CARTRIDGE_UPDATED');
+    res.json({ cartridge: cart, receipt });
+  });
+
+  app.post('/api/guild/contracts/:id/action', (req: Request, res: Response) => {
+    const start = Date.now();
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const action = typeof req.body?.action === 'string' ? req.body.action : '';
+    const contract = id ? guildContracts.get(id) : undefined;
+    if (!contract) {
+      res.status(404).json({ error: 'Guild contract not found' });
+      return;
+    }
+
+    if (action === 'claim' && contract.status === 'OPEN') {
+      contract.status = 'CLAIMED';
+    } else if (action === 'seal' && contract.status === 'CLAIMED') {
+      const session = extractVerifiedLease(req);
+      if (!session) {
+        res.status(401).json({
+          error: 'Sovereign Bio-Auth Lease required to seal guild contract receipts.',
+          stepUpRequired: true,
+        });
+        return;
+      }
+      contract.status = 'SEALED';
+    } else {
+      res.status(400).json({ error: 'Invalid contract state transition.' });
+      return;
+    }
+
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: contract.assignedKnight,
+      action: action === 'seal' ? 'GUILD_CONTRACT_SEALED' : 'GUILD_CONTRACT_CLAIMED',
+      path: `/api/guild/contracts/${id}/action`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `${action === 'seal' ? 'Sealed' : 'Claimed'} guild contract "${contract.title}" (${contract.sponsor})`,
+      payload: { id, status: contract.status },
+    });
+    if (contract.status === 'SEALED') {
+      contract.receiptHash = receipt.receiptHash;
+    }
+    broadcastProjection('GUILD_CONTRACT_UPDATED');
+    res.json({ contract, receipt });
+  });
 
   // --- HEALTH & COMPATIBILITY ROUTES ---
   app.get('/health', (_req: Request, res: Response) => {
@@ -387,6 +1157,27 @@ async function startServer() {
     let summary = '';
 
     if (action === 'approve_lease') {
+      const requiresStepUp = mission.riskTier === 'L4' || mission.riskTier === 'L5';
+      const bioSession = extractVerifiedLease(req);
+      if (requiresStepUp && !bioSession) {
+        appendReceipt({
+          tenant: mission.tenant,
+          actor: 'Excalibur Gate',
+          action: 'STEP_UP_REQUIRED',
+          path: `/api/missions/${id}/action`,
+          status: 'FAILURE',
+          durationMs: Date.now() - start,
+          summary: `Blocked ${mission.riskTier} approval for ${id}: active Tri-Modal Sovereign Lease required`,
+          payload: { id, riskTier: mission.riskTier },
+        });
+        broadcastProjection('STEP_UP_REQUIRED');
+        res.status(401).json({
+          error: `${mission.riskTier} approval requires an active Tri-Modal Sovereign Bio-Auth Lease. Complete Step-Up in Excalibur Gate first.`,
+          stepUpRequired: true,
+        });
+        return;
+      }
+
       const providedDigest = typeof req.body?.manifestDigest === 'string' ? req.body.manifestDigest : '';
       if (providedDigest && providedDigest !== mission.manifestDigest) {
         appendReceipt({
@@ -407,7 +1198,7 @@ async function startServer() {
       mission.truthState = 'leased_running';
       mission.leaseId = `lease_sentinel_${sha256Short(`${id}:${now}`).slice(0, 6)}`;
       mission.leaseExpiresAt = new Date(Date.now() + 1000 * 60 * 15).toISOString();
-      actor = 'Sentinel + Excalibur';
+      actor = bioSession ? `Sentinel + Excalibur (${bioSession.operator})` : 'Sentinel + Excalibur';
       summary = `Approved manifest ${mission.manifestDigest} and issued capability lease ${mission.leaseId}`;
     } else if (action === 'run_verify') {
       if (!mission.leaseId) {
@@ -544,6 +1335,380 @@ async function startServer() {
     });
     broadcastProjection('BIFROST_ROUTE_UPDATED');
     res.json({ route, receipt });
+  });
+
+  // --- BIFROST GOVERNED INFERENCE ROUTING PLANE (Omni-router, 9router, bit-router, Atlas Inference) ---
+  app.get('/api/bifrost/inference/status', (_req: Request, res: Response) => {
+    res.json({
+      strategy: inferenceStrategy,
+      zeroDowntimeFailover: inferenceZeroDowntimeFailover,
+      cooldownSeconds: INFERENCE_COOLDOWN_SECONDS,
+      routers: getOrderedInferenceRouters(),
+      recentDispatches: inferenceDispatches.slice(0, 12),
+    });
+  });
+
+  app.post('/api/bifrost/inference/probe', async (_req: Request, res: Response) => {
+    const start = Date.now();
+    const routers = getOrderedInferenceRouters();
+    await Promise.all(routers.map((r) => probeInferenceRouter(r)));
+    const liveCount = routers.filter((r) => r.status === 'live').length;
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: 'Sir Hermes',
+      action: 'INFERENCE_MESH_PROBED',
+      path: '/api/bifrost/inference/probe',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Probed all ${routers.length} Bifrost inference routers (${liveCount} live, ${routers.length - liveCount} unreachable/quarantined)`,
+      payload: {
+        results: routers.map((r) => ({ id: r.id, status: r.status, latencyMs: r.latencyMs })),
+      },
+    });
+    broadcastProjection('INFERENCE_MESH_PROBED');
+    res.json({ routers, liveCount, receipt });
+  });
+
+  app.post('/api/bifrost/inference/:id/probe', async (req: Request, res: Response) => {
+    const start = Date.now();
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const router = id ? inferenceRouters.get(id as InferenceRouterId) : undefined;
+    if (!router) {
+      res.status(404).json({ error: 'Inference router not found.' });
+      return;
+    }
+    await probeInferenceRouter(router);
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: 'Sir Hermes',
+      action: 'INFERENCE_ROUTER_PROBED',
+      path: `/api/bifrost/inference/${id}/probe`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Probed ${router.name} -> ${router.status.toUpperCase()} (${router.latencyMs ?? 0}ms${router.lastError ? `, ${router.lastError}` : ''})`,
+      payload: { id: router.id, status: router.status, latencyMs: router.latencyMs },
+    });
+    broadcastProjection('INFERENCE_ROUTER_PROBED');
+    res.json({ router, receipt });
+  });
+
+  app.post('/api/bifrost/inference/strategy', (req: Request, res: Response) => {
+    const start = Date.now();
+    const rawStrategy = typeof req.body?.strategy === 'string' ? req.body.strategy : '';
+    if (rawStrategy && !ALLOWED_INFERENCE_STRATEGIES.has(rawStrategy as InferenceRouterStrategy)) {
+      res.status(400).json({
+        error: 'Unsupported routing strategy (priority | round-robin | context-optimized | p2c | context-relay).',
+      });
+      return;
+    }
+    if (rawStrategy) {
+      inferenceStrategy = rawStrategy as InferenceRouterStrategy;
+    }
+    if (typeof req.body?.zeroDowntimeFailover === 'boolean') {
+      inferenceZeroDowntimeFailover = req.body.zeroDowntimeFailover;
+    }
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: 'Sir Hermes',
+      action: 'INFERENCE_STRATEGY_UPDATED',
+      path: '/api/bifrost/inference/strategy',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Updated Bifrost inference strategy to ${inferenceStrategy} (failover=${inferenceZeroDowntimeFailover})`,
+      payload: { strategy: inferenceStrategy, zeroDowntimeFailover: inferenceZeroDowntimeFailover },
+    });
+    broadcastProjection('INFERENCE_STRATEGY_UPDATED');
+    res.json({
+      strategy: inferenceStrategy,
+      zeroDowntimeFailover: inferenceZeroDowntimeFailover,
+      receipt,
+    });
+  });
+
+  app.post('/api/bifrost/inference/:id/toggle', (req: Request, res: Response) => {
+    const start = Date.now();
+    const bioSession = extractVerifiedLease(req);
+    if (!bioSession) {
+      res.status(401).json({
+        error: 'Sovereign Bio-Auth Lease required to enable or pause Bifrost inference routers.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const router = id ? inferenceRouters.get(id as InferenceRouterId) : undefined;
+    if (!router) {
+      res.status(404).json({ error: 'Inference router not found.' });
+      return;
+    }
+    router.enabled = !router.enabled;
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: `Sir Hermes (${bioSession.operator})`,
+      action: router.enabled ? 'INFERENCE_ROUTER_ENABLED' : 'INFERENCE_ROUTER_PAUSED',
+      path: `/api/bifrost/inference/${id}/toggle`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `${router.enabled ? 'Enabled' : 'Paused'} inference router ${router.name}`,
+      payload: { id: router.id, enabled: router.enabled },
+    });
+    broadcastProjection('INFERENCE_ROUTER_UPDATED');
+    res.json({ router, receipt });
+  });
+
+  app.post('/api/bifrost/inference/:id/quarantine', (req: Request, res: Response) => {
+    const start = Date.now();
+    const bioSession = extractVerifiedLease(req);
+    if (!bioSession) {
+      res.status(401).json({
+        error: 'Sovereign Bio-Auth Lease required to quarantine or admit Bifrost inference routers.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const router = id ? inferenceRouters.get(id as InferenceRouterId) : undefined;
+    if (!router) {
+      res.status(404).json({ error: 'Inference router not found.' });
+      return;
+    }
+    router.quarantined = !router.quarantined;
+    router.status = router.quarantined ? 'quarantined' : 'unprobed';
+    router.lastError = router.quarantined ? 'Quarantined by Sir Heimdall' : null;
+    router.lastCheckedAt = new Date().toISOString();
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: `Sir Heimdall (${bioSession.operator})`,
+      action: router.quarantined ? 'INFERENCE_ROUTER_QUARANTINED' : 'INFERENCE_ROUTER_ADMITTED',
+      path: `/api/bifrost/inference/${id}/quarantine`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `${router.quarantined ? 'Quarantined' : 'Re-admitted'} inference router ${router.name}`,
+      payload: { id: router.id, quarantined: router.quarantined },
+    });
+    broadcastProjection('INFERENCE_ROUTER_UPDATED');
+    res.json({ router, receipt });
+  });
+
+  app.post('/api/bifrost/inference/dispatch', async (req: Request, res: Response) => {
+    const start = Date.now();
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const model =
+      typeof req.body?.model === 'string' && req.body.model.trim()
+        ? req.body.model.trim().slice(0, 80)
+        : 'auto';
+    const preferredRouter =
+      typeof req.body?.preferredRouter === 'string' &&
+      inferenceRouters.has(req.body.preferredRouter as InferenceRouterId)
+        ? (req.body.preferredRouter as InferenceRouterId)
+        : null;
+
+    if (prompt.length < 2 || prompt.length > 4096) {
+      res.status(400).json({ error: 'Prompt must be between 2 and 4096 characters.' });
+      return;
+    }
+
+    const dispatchId = `inf_${crypto.randomBytes(4).toString('hex')}`;
+    const ordered = getOrderedInferenceRouters();
+    let candidates = [...ordered];
+
+    if (inferenceStrategy === 'round-robin' && candidates.length > 1) {
+      const shift = inferenceRoundRobinCursor % candidates.length;
+      inferenceRoundRobinCursor += 1;
+      candidates = [...candidates.slice(shift), ...candidates.slice(0, shift)];
+    } else if (inferenceStrategy === 'context-optimized') {
+      const ctxOrder: InferenceRouterId[] = ['atlas-inference', 'omni-router', '9router', 'bit-router'];
+      candidates.sort((a, b) => ctxOrder.indexOf(a.id) - ctxOrder.indexOf(b.id));
+    }
+
+    if (preferredRouter) {
+      const pref = candidates.find((c) => c.id === preferredRouter);
+      if (pref) {
+        candidates = [pref, ...candidates.filter((c) => c.id !== preferredRouter)];
+      }
+    }
+
+    if (!inferenceZeroDowntimeFailover) {
+      candidates = candidates.slice(0, 1);
+    }
+
+    // Sign genuine bifrost/1 Ed25519 envelope via Sir Heimdall before dispatch
+    const envelope = signBifrostEnvelope({
+      lane: 'P1_ACTIONABLE',
+      tenant_id: 'camelot-core',
+      workspace_id: 'bifrost-inference',
+      mission_id: dispatchId,
+      target: candidates.map((c) => c.id).join('->'),
+      payload: JSON.stringify({ model, promptHash: sha256Full(prompt), strategy: inferenceStrategy }),
+    });
+
+    const attemptedRouters: InferenceDispatchAttempt[] = [];
+    let selectedRouterId: InferenceRouterId | null = null;
+    let mode: 'live_upstream' | 'governed_fallback' = 'governed_fallback';
+    let responseSummary =
+      'No live upstream inference router responded; failover chain completed with signed Ed25519 audit receipt.';
+
+    for (const router of candidates) {
+      if (router.quarantined) {
+        attemptedRouters.push({
+          routerId: router.id,
+          endpoint: router.endpoint,
+          outcome: 'quarantined',
+          latencyMs: 0,
+          detail: 'Skipped — quarantined by Sir Heimdall',
+        });
+        continue;
+      }
+      if (!router.enabled) {
+        attemptedRouters.push({
+          routerId: router.id,
+          endpoint: router.endpoint,
+          outcome: 'disabled',
+          latencyMs: 0,
+          detail: 'Skipped — paused by operator',
+        });
+        continue;
+      }
+
+      const attemptStart = Date.now();
+      const targetUrl =
+        router.id === 'bit-router' ? router.endpoint : `${router.endpoint}/chat/completions`;
+      const bodyPayload =
+        router.id === 'bit-router'
+          ? { prompt, model, epoch: authorityEpoch }
+          : {
+              model,
+              messages: [{ role: 'user', content: prompt }],
+              max_tokens: 256,
+            };
+
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Bifrost-Lane': envelope.lane,
+          'X-Bifrost-Envelope-Signature': envelope.integrity.signature,
+          'X-Bifrost-Correlation-ID': envelope.routing.correlation_id,
+          'X-Camelot-Epoch': String(authorityEpoch),
+        };
+        if (process.env.INFERENCE_ROUTER_API_KEY) {
+          headers.Authorization = `Bearer ${process.env.INFERENCE_ROUTER_API_KEY}`;
+        }
+
+        const upstream = await fetch(targetUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(bodyPayload),
+          signal: AbortSignal.timeout(2000),
+        });
+        const latencyMs = Date.now() - attemptStart;
+        router.lastCheckedAt = new Date().toISOString();
+        router.latencyMs = latencyMs;
+
+        if (upstream.ok) {
+          const data = (await upstream.json().catch(() => ({}))) as {
+            choices?: Array<{ message?: { content?: string }; text?: string }>;
+            output?: string;
+            response?: string;
+            text?: string;
+          };
+          const extracted =
+            data?.choices?.[0]?.message?.content ||
+            data?.choices?.[0]?.text ||
+            data?.output ||
+            data?.response ||
+            data?.text ||
+            `HTTP ${upstream.status} OK from ${router.name}`;
+
+          router.status = 'live';
+          router.lastError = null;
+          selectedRouterId = router.id;
+          mode = 'live_upstream';
+          responseSummary = String(extracted).slice(0, 480);
+          attemptedRouters.push({
+            routerId: router.id,
+            endpoint: targetUrl,
+            outcome: 'live_ok',
+            latencyMs,
+            detail: `HTTP ${upstream.status} — served live inference response`,
+          });
+          break;
+        }
+
+        router.lastError = `HTTP ${upstream.status}`;
+        attemptedRouters.push({
+          routerId: router.id,
+          endpoint: targetUrl,
+          outcome: 'http_error',
+          latencyMs,
+          detail: `Upstream returned HTTP ${upstream.status}; continuing failover`,
+        });
+      } catch (err) {
+        const latencyMs = Date.now() - attemptStart;
+        const cause = (err as { cause?: { code?: string } })?.cause;
+        const code = cause?.code || (err instanceof Error ? err.name : 'Connection failed');
+        router.status = 'unreachable';
+        router.latencyMs = latencyMs;
+        router.lastCheckedAt = new Date().toISOString();
+        router.lastError = code;
+        attemptedRouters.push({
+          routerId: router.id,
+          endpoint: targetUrl,
+          outcome: 'unreachable',
+          latencyMs,
+          detail: `${code} — failed over to next router`,
+        });
+      }
+    }
+
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: 'Sir Hermes + Sir Heimdall',
+      action:
+        mode === 'live_upstream'
+          ? 'INFERENCE_DISPATCH_LIVE'
+          : 'INFERENCE_DISPATCH_FAILOVER_EXHAUSTED',
+      path: '/api/bifrost/inference/dispatch',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary:
+        mode === 'live_upstream'
+          ? `Routed ${dispatchId} via ${selectedRouterId} (${attemptedRouters.length} hop${attemptedRouters.length === 1 ? '' : 's'}, Ed25519 signed)`
+          : `Failover walked ${attemptedRouters.length} router(s) for ${dispatchId} — no live upstream reachable`,
+      payload: {
+        dispatchId,
+        strategy: inferenceStrategy,
+        selectedRouterId,
+        mode,
+        envelopeSignature: envelope.integrity.signature.slice(0, 32),
+      },
+    });
+
+    const rt = routes.get('rt_05');
+    if (rt) rt.lastEventId = dispatchId;
+
+    const dispatch: InferenceDispatchResult = {
+      id: dispatchId,
+      timestamp: new Date().toISOString(),
+      strategy: inferenceStrategy,
+      promptPreview: prompt.slice(0, 120),
+      attemptedRouters,
+      selectedRouterId,
+      mode,
+      envelopeLane: envelope.lane,
+      envelopeSignature: envelope.integrity.signature,
+      receiptHash: receipt.receiptHash,
+      responseSummary,
+    };
+    inferenceDispatches.unshift(dispatch);
+    if (inferenceDispatches.length > 20) inferenceDispatches.length = 20;
+
+    broadcastProjection('INFERENCE_DISPATCHED');
+    res.json({
+      dispatch,
+      liveUpstreamReachable: mode === 'live_upstream',
+      envelope,
+      receipt,
+    });
   });
 
   // --- KBA EXECUTIVE SUITE CARTRIDGE (info@kickboxaudio.com) ---
@@ -1051,6 +2216,7 @@ async function startServer() {
   app.post('/api/cloudbrain/epoch/bump', (_req: Request, res: Response) => {
     const start = Date.now();
     authorityEpoch += 1;
+    const prevBrain = authorityCertificate.activeBrain;
     const receipt = appendReceipt({
       tenant: 'camelot-core',
       actor: 'Arthur',
@@ -1061,8 +2227,432 @@ async function startServer() {
       summary: `Advanced Twin-Brain Authority Epoch to Epoch ${authorityEpoch} (stale external packets now fenced)`,
       payload: { authorityEpoch },
     });
+    authorityCertificate = signAuthorityEpochCertificate({
+      epoch: authorityEpoch,
+      activeBrain: prevBrain,
+      previousBrain: prevBrain,
+      promotionMode: 'PLANNED',
+      reason: `Planned Twin-Brain Epoch bump to Epoch ${authorityEpoch} via CloudBrain control plane`,
+    });
     broadcastProjection('EPOCH_ADVANCED');
-    res.json({ authorityEpoch, receipt });
+    res.json({ authorityEpoch, certificate: authorityCertificate, receipt });
+  });
+
+  // --- CAMELOT-VPS EPOCH FENCER (authority-epoch/1 Ed25519 certificates) ---
+  app.get('/api/epoch/status', (_req: Request, res: Response) => {
+    res.json({
+      authorityEpoch,
+      certificate: authorityCertificate,
+      verified: verifyAuthorityEpochCertificate(authorityCertificate),
+    });
+  });
+
+  app.get('/api/epoch/verify', (_req: Request, res: Response) => {
+    const valid = verifyAuthorityEpochCertificate(authorityCertificate);
+    res.json({
+      valid,
+      schemaVersion: authorityCertificate.schemaVersion,
+      certificateId: authorityCertificate.certificateId,
+      epoch: authorityCertificate.epoch,
+      activeBrain: authorityCertificate.activeBrain,
+      signerPublicKey: authorityCertificate.signerPublicKey,
+      stateDigest: authorityCertificate.stateDigest,
+      signatureLengthBytes: authorityCertificate.signature.length / 2,
+      verifiedAt: new Date().toISOString(),
+    });
+  });
+
+  app.post('/api/epoch/promote', (req: Request, res: Response) => {
+    const start = Date.now();
+    const session = extractVerifiedLease(req);
+    if (!session) {
+      res.status(401).json({
+        error: 'Sovereign Bio-Auth Lease required to sign and promote a new Authority Epoch certificate.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+
+    const activeBrain =
+      req.body?.activeBrain === 'notebooklm' ? 'notebooklm' : 'open-notebook';
+    const promotionMode =
+      req.body?.promotionMode === 'FAILOVER' ? 'FAILOVER' : 'PLANNED';
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim().length >= 4
+        ? req.body.reason.trim().slice(0, 240)
+        : `Authorized ${promotionMode} promotion to ${activeBrain} by ${session.operator}`;
+
+    const previousBrain = authorityCertificate.activeBrain;
+    authorityEpoch += 1;
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: `Arthur + Epoch Fencer (${session.operator})`,
+      action: 'EPOCH_CERTIFICATE_PROMOTED',
+      path: '/api/epoch/promote',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Signed Ed25519 authority-epoch/1 certificate for Epoch ${authorityEpoch} (${promotionMode} -> ${activeBrain})`,
+      payload: { epoch: authorityEpoch, activeBrain, previousBrain, promotionMode },
+    });
+    authorityCertificate = signAuthorityEpochCertificate({
+      epoch: authorityEpoch,
+      activeBrain,
+      previousBrain,
+      promotionMode,
+      reason,
+    });
+    broadcastProjection('EPOCH_PROMOTED');
+    res.json({
+      authorityEpoch,
+      certificate: authorityCertificate,
+      verified: verifyAuthorityEpochCertificate(authorityCertificate),
+      receipt,
+    });
+  });
+
+  // --- CAMELOT-VPS SHADOW SUBSPACE (shadowd governed gateway, CAMELOT_SHADOW_ALLOW_R6=0) ---
+  app.get('/api/bifrost/shadow/health', (_req: Request, res: Response) => {
+    const list = Array.from(shadowSessions.values());
+    const activeSessions = list.filter((s) => s.status === 'ACTIVE').length;
+    const totalEffects = list.reduce((sum, s) => sum + s.effects.length, 0);
+    res.json({
+      status: 'ONLINE',
+      service: 'shadowd-gateway',
+      allowR6: false,
+      envPolicy: 'CAMELOT_SHADOW_ALLOW_R6=0',
+      bindPolicy: 'loopback-proxied-via-bifrost',
+      activeSessions,
+      totalSessions: list.length,
+      totalEffects,
+      authorityEpoch,
+    });
+  });
+
+  app.get('/api/bifrost/shadow/sessions', (_req: Request, res: Response) => {
+    res.json({
+      allowR6: false,
+      sessions: Array.from(shadowSessions.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      ),
+    });
+  });
+
+  app.post('/api/bifrost/shadow/sessions', (req: Request, res: Response) => {
+    const start = Date.now();
+    if (req.body?.allowR6 === true) {
+      res.status(403).json({
+        error: 'Policy violation: CAMELOT_SHADOW_ALLOW_R6=0 strictly prohibits R6 host escalation in Shadow Subspace.',
+      });
+      return;
+    }
+
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const tenant =
+      typeof req.body?.tenant === 'string' && req.body.tenant.trim()
+        ? req.body.tenant.trim().slice(0, 80)
+        : 'camelot-core';
+    const sandboxEngine =
+      req.body?.sandboxEngine === 'Firecracker MicroVM (Simulated)'
+        ? 'Firecracker MicroVM (Simulated)'
+        : 'Wasmtime WASI Pill';
+
+    if (title.length < 3 || title.length > 140) {
+      res.status(400).json({ error: 'Shadow session title must be between 3 and 140 characters.' });
+      return;
+    }
+
+    const id = `shd_${String(shadowSessions.size + 1).padStart(3, '0')}`;
+    const sessionRecord: ShadowSession = {
+      id,
+      title,
+      tenant,
+      sandboxEngine,
+      allowR6: false,
+      status: 'ACTIVE',
+      createdAt: new Date().toISOString(),
+      sealedAt: null,
+      effects: [],
+    };
+    shadowSessions.set(id, sessionRecord);
+
+    const receipt = appendReceipt({
+      tenant,
+      actor: 'shadowd + Sir Heimdall',
+      action: 'SHADOW_SESSION_CREATED',
+      path: '/api/bifrost/shadow/sessions',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Created Shadow Subspace session ${id} (${sandboxEngine}, allowR6=false)`,
+      payload: { id, sandboxEngine, allowR6: false },
+    });
+    broadcastProjection('SHADOW_SESSION_CREATED');
+    res.status(201).json({ session: sessionRecord, receipt });
+  });
+
+  app.post('/api/bifrost/shadow/sessions/:session/effects', (req: Request, res: Response) => {
+    const start = Date.now();
+    const sessionId = Array.isArray(req.params.session) ? req.params.session[0] : req.params.session;
+    const shadow = sessionId ? shadowSessions.get(sessionId) : undefined;
+    if (!shadow) {
+      res.status(404).json({ error: 'Shadow session not found.' });
+      return;
+    }
+    if (shadow.status === 'SEALED') {
+      res.status(409).json({ error: 'Cannot propose effects inside a sealed Shadow session.' });
+      return;
+    }
+
+    const rawKind = typeof req.body?.kind === 'string' ? req.body.kind : 'vfs_diff';
+    const kind: ShadowEffect['kind'] = ALLOWED_SHADOW_KINDS.has(rawKind as ShadowEffect['kind'])
+      ? (rawKind as ShadowEffect['kind'])
+      : 'vfs_diff';
+    const summary = typeof req.body?.summary === 'string' ? req.body.summary.trim() : '';
+    const rawTier = typeof req.body?.riskTier === 'string' ? req.body.riskTier.toUpperCase() : 'L3';
+    const riskTier: RiskTier = ALLOWED_RISK_TIERS.has(rawTier as RiskTier)
+      ? (rawTier as RiskTier)
+      : 'L3';
+
+    if (summary.length < 4 || summary.length > 240) {
+      res.status(400).json({ error: 'Effect summary must be between 4 and 240 characters.' });
+      return;
+    }
+
+    const effId = `eff_${crypto.randomBytes(3).toString('hex')}`;
+    const effect: ShadowEffect = {
+      id: effId,
+      kind,
+      summary,
+      riskTier,
+      status: 'PENDING',
+      manifestDigest: sha256Short(`${shadow.id}:${effId}:${kind}:${summary}`),
+      decidedBy: null,
+      decidedAt: null,
+    };
+    shadow.effects.unshift(effect);
+
+    const receipt = appendReceipt({
+      tenant: shadow.tenant,
+      actor: 'Anya (Shadow Subspace)',
+      action: 'SHADOW_EFFECT_PROPOSED',
+      path: `/api/bifrost/shadow/sessions/${sessionId}/effects`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Proposed ${kind} effect ${effId} (${riskTier}) in session ${shadow.id}`,
+      payload: { sessionId: shadow.id, effectId: effId, kind, riskTier, digest: effect.manifestDigest },
+    });
+    broadcastProjection('SHADOW_EFFECT_PROPOSED');
+    res.status(201).json({ session: shadow, effect, receipt });
+  });
+
+  app.post('/api/bifrost/shadow/sessions/:session/effects/:effect/approve', (req: Request, res: Response) => {
+    const start = Date.now();
+    const sessionId = Array.isArray(req.params.session) ? req.params.session[0] : req.params.session;
+    const effectId = Array.isArray(req.params.effect) ? req.params.effect[0] : req.params.effect;
+    const shadow = sessionId ? shadowSessions.get(sessionId) : undefined;
+    const effect = shadow?.effects.find((e) => e.id === effectId);
+    if (!shadow || !effect) {
+      res.status(404).json({ error: 'Shadow session or effect not found.' });
+      return;
+    }
+    if (shadow.status === 'SEALED') {
+      res.status(409).json({ error: 'Shadow session is already sealed.' });
+      return;
+    }
+
+    const requiresLease = effect.riskTier === 'L4' || effect.riskTier === 'L5';
+    const bioSession = extractVerifiedLease(req);
+    if (requiresLease && !bioSession) {
+      res.status(401).json({
+        error: `${effect.riskTier} Shadow effect approval requires an active Tri-Modal Sovereign Lease.`,
+        stepUpRequired: true,
+      });
+      return;
+    }
+
+    effect.status = 'APPROVED';
+    effect.decidedBy = bioSession ? `Excalibur (${bioSession.operator})` : 'Sentinel';
+    effect.decidedAt = new Date().toISOString();
+
+    const receipt = appendReceipt({
+      tenant: shadow.tenant,
+      actor: effect.decidedBy,
+      action: 'SHADOW_EFFECT_APPROVED',
+      path: `/api/bifrost/shadow/sessions/${sessionId}/effects/${effectId}/approve`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Approved Shadow effect ${effect.id} (${effect.riskTier}, digest ${effect.manifestDigest})`,
+      payload: { sessionId: shadow.id, effectId: effect.id, digest: effect.manifestDigest },
+    });
+    broadcastProjection('SHADOW_EFFECT_APPROVED');
+    res.json({ session: shadow, effect, receipt });
+  });
+
+  app.post('/api/bifrost/shadow/sessions/:session/effects/:effect/deny', (req: Request, res: Response) => {
+    const start = Date.now();
+    const sessionId = Array.isArray(req.params.session) ? req.params.session[0] : req.params.session;
+    const effectId = Array.isArray(req.params.effect) ? req.params.effect[0] : req.params.effect;
+    const shadow = sessionId ? shadowSessions.get(sessionId) : undefined;
+    const effect = shadow?.effects.find((e) => e.id === effectId);
+    if (!shadow || !effect) {
+      res.status(404).json({ error: 'Shadow session or effect not found.' });
+      return;
+    }
+    if (shadow.status === 'SEALED') {
+      res.status(409).json({ error: 'Shadow session is already sealed.' });
+      return;
+    }
+
+    effect.status = 'DENIED';
+    effect.decidedBy = 'Sentinel';
+    effect.decidedAt = new Date().toISOString();
+
+    const receipt = appendReceipt({
+      tenant: shadow.tenant,
+      actor: 'Sentinel',
+      action: 'SHADOW_EFFECT_DENIED',
+      path: `/api/bifrost/shadow/sessions/${sessionId}/effects/${effectId}/deny`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Denied Shadow effect ${effect.id} (${effect.kind}) in session ${shadow.id}`,
+      payload: { sessionId: shadow.id, effectId: effect.id },
+    });
+    broadcastProjection('SHADOW_EFFECT_DENIED');
+    res.json({ session: shadow, effect, receipt });
+  });
+
+  app.post('/api/bifrost/shadow/sessions/:session/seal', (req: Request, res: Response) => {
+    const start = Date.now();
+    const bioSession = extractVerifiedLease(req);
+    if (!bioSession) {
+      res.status(401).json({
+        error: 'Sovereign Bio-Auth Lease required to seal a Shadow Subspace session.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+    const sessionId = Array.isArray(req.params.session) ? req.params.session[0] : req.params.session;
+    const shadow = sessionId ? shadowSessions.get(sessionId) : undefined;
+    if (!shadow) {
+      res.status(404).json({ error: 'Shadow session not found.' });
+      return;
+    }
+    shadow.status = 'SEALED';
+    shadow.sealedAt = new Date().toISOString();
+
+    const receipt = appendReceipt({
+      tenant: shadow.tenant,
+      actor: `Sir Heimdall (${bioSession.operator})`,
+      action: 'SHADOW_SESSION_SEALED',
+      path: `/api/bifrost/shadow/sessions/${sessionId}/seal`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Sealed Shadow Subspace session ${shadow.id} (${shadow.effects.length} recorded effects)`,
+      payload: { sessionId: shadow.id, sealedAt: shadow.sealedAt },
+    });
+    broadcastProjection('SHADOW_SESSION_SEALED');
+    res.json({ session: shadow, receipt });
+  });
+
+  // --- CAMELOT-VPS BIFROST SIGNED ENVELOPES (contracts/bifrost-envelope.schema.json) ---
+  app.post('/api/bifrost/envelopes/sign', (req: Request, res: Response) => {
+    const start = Date.now();
+    const rawLane = typeof req.body?.lane === 'string' ? req.body.lane : 'P1_ACTIONABLE';
+    const lane = ALLOWED_BIFROST_LANES.has(rawLane) ? rawLane : 'P1_ACTIONABLE';
+    const tenantId =
+      typeof req.body?.tenant_id === 'string' && req.body.tenant_id.trim()
+        ? req.body.tenant_id.trim().slice(0, 80)
+        : 'camelot-core';
+    const workspaceId =
+      typeof req.body?.workspace_id === 'string' && req.body.workspace_id.trim()
+        ? req.body.workspace_id.trim().slice(0, 80)
+        : 'vps-control-plane';
+    const missionId =
+      typeof req.body?.mission_id === 'string' && req.body.mission_id.trim()
+        ? req.body.mission_id.trim().slice(0, 80)
+        : `msn_${eventSequence}`;
+    const target =
+      typeof req.body?.target === 'string' && req.body.target.trim()
+        ? req.body.target.trim().slice(0, 120)
+        : 'multivoice-router:/api/bridge/query';
+    const payload =
+      typeof req.body?.payload === 'string' && req.body.payload.trim()
+        ? req.body.payload.trim()
+        : JSON.stringify({ action: 'ping', epoch: authorityEpoch });
+
+    if (Buffer.byteLength(payload, 'utf8') > 8192) {
+      res.status(413).json({ error: 'Bifrost envelope payload exceeds 8 KiB Sir Heimdall bound.' });
+      return;
+    }
+
+    const envelope = signBifrostEnvelope({
+      lane,
+      tenant_id: tenantId,
+      workspace_id: workspaceId,
+      mission_id: missionId,
+      target,
+      payload,
+    });
+    const receipt = appendReceipt({
+      tenant: tenantId,
+      actor: 'Sir Heimdall',
+      action: 'BIFROST_ENVELOPE_SIGNED',
+      path: '/api/bifrost/envelopes/sign',
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `Signed Ed25519 bifrost/1 envelope (${lane}) -> ${target}`,
+      payload: { lane, target, payloadHash: envelope.payload_hash },
+    });
+    broadcastProjection('BIFROST_ENVELOPE_SIGNED');
+    res.json({ envelope, receipt });
+  });
+
+  app.post('/api/bifrost/envelopes/verify', (req: Request, res: Response) => {
+    const candidate = req.body?.envelope ?? req.body;
+    const result = verifyBifrostEnvelope(candidate);
+    res.json({
+      ...result,
+      verifiedAt: new Date().toISOString(),
+    });
+  });
+
+  // --- CAMELOT-VPS SINGULARITY CARTRIDGE ASPECTS (vps-hub-cartridge-v1.json) ---
+  app.post('/api/vps/aspects/:id/toggle', (req: Request, res: Response) => {
+    const start = Date.now();
+    const bioSession = extractVerifiedLease(req);
+    if (!bioSession) {
+      res.status(401).json({
+        error: 'Sovereign Bio-Auth Lease required to toggle VPS Hub systemd aspects.',
+        stepUpRequired: true,
+      });
+      return;
+    }
+
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const aspect = id ? vpsAspects.get(id) : undefined;
+    if (!aspect) {
+      res.status(404).json({ error: 'VPS Hub aspect not found.' });
+      return;
+    }
+
+    aspect.enabled = !aspect.enabled;
+    aspect.status = aspect.enabled
+      ? aspect.id === 'aspect_multivoice' || aspect.id === 'aspect_honcho'
+        ? 'SIMULATED'
+        : 'HEALTHY'
+      : 'STANDBY';
+
+    const receipt = appendReceipt({
+      tenant: 'camelot-core',
+      actor: `Cybertronia Hub (${bioSession.operator})`,
+      action: aspect.enabled ? 'VPS_ASPECT_ENABLED' : 'VPS_ASPECT_STANDBY',
+      path: `/api/vps/aspects/${id}/toggle`,
+      status: 'SUCCESS',
+      durationMs: Date.now() - start,
+      summary: `${aspect.enabled ? 'Enabled' : 'Set standby for'} ${aspect.systemdUnit} (${aspect.status})`,
+      payload: { id, systemdUnit: aspect.systemdUnit, enabled: aspect.enabled, status: aspect.status },
+    });
+    broadcastProjection('VPS_ASPECT_UPDATED');
+    res.json({ aspect, receipt });
   });
 
   app.get('/docs/:doc', (req: Request, res: Response) => {

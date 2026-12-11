@@ -8,7 +8,7 @@
       "name": "ChatAnywhere Gateway",
       "type": "openai",
       "base_url": "https://api.chatanywhere.org/v1",
-      "api_key": "sk-a76oLgZdMNOVTRfPWJzim1j4HO6XNJHFyHMUr7lDqWx7gbq2",
+      "api_key": "${CHATANYWHERE_API_KEY}",
       "models": {
         "chat": "gpt-4o",
         "fast": "gpt-4o-mini",
