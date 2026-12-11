@@ -1,0 +1,71 @@
+active_profile: default
+active_substrate: cybertronia-win
+sovereign_operator:
+  title: Arch-Sovereign
+  name: VaShawn O. Head (Vizion)
+  authority_level: SUPREME_COMMANDER
+huggingface:
+  cache_dir: C:/Users/vizio/CAMELOT_OS/.cache/huggingface
+  fast_transfer: true
+  download_timeout_sec: 600
+  default_embedding_model: BAAI/bge-small-en-v1.5
+excalibur_bridge_url: https://cyberdad247--excalibur-brain-bridge.modal.run
+excalibur_health_url: https://cyberdad247--excalibur-brain-health.modal.run
+living_notebook_url: https://notebooklm.google.com/notebook/8c656cfa-a189-409e-a72d-07692a47f17e
+profiles:
+  default:
+    browser_isolation: agency
+    compute_tier: hybrid
+    ephemeral_sessions: false
+    privacy_threshold: 0.0
+    residential_proxy: false
+    stealth: true
+  lean_operator:
+    browser_isolation: team
+    compute_tier: kinetic
+    ephemeral_sessions: false
+    privacy_threshold: 0.0
+    residential_proxy: false
+    stealth: false
+  stealth_researcher:
+    browser_isolation: stealth
+    compute_tier: apex
+    ephemeral_sessions: true
+    privacy_threshold: 0.8
+    residential_proxy: true
+    stealth: true
+substrate_profiles:
+  cybertronia-win:
+    arch_req:
+    - x86_64
+    - amd64
+    boot_sprawl_max_mb: 1200
+    ebpf_required: false
+    headroom_req_mb: 1712
+    os_family: windows
+    ram_ceiling_mb: 8192
+    ram_expect_min_mb: 7000
+    sandbox_primitives:
+    - wsl
+    - docker
+    - windows-sandbox
+    store_min_free_mb: 4096
+    trellis_pool_mb: 512
+  nitro-v15-cpu:
+    arch_req:
+    - x86_64
+    - amd64
+    boot_sprawl_max_mb: 1200
+    ebpf_required: false
+    headroom_req_mb: 1712
+    os_family: linux
+    ram_ceiling_mb: 8192
+    ram_expect_min_mb: 7000
+    sandbox_primitives:
+    - bwrap
+    - proot
+    - unshare
+    store_min_free_mb: 4096
+    trellis_pool_mb: 512
+warp_local_workflows_path: C:/Users/vizio/AppData/Roaming/warp/Warp/data/workflows
+warp_repo_workflows_path: .warp/workflows

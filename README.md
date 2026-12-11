@@ -1,11 +1,24 @@
-<div align="center">
+# Camelot-OS: Sovereign Spire (01_KERNEL)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Migrated Node.js (Express + Vite + React) runtime for the Camelot OS Sovereign Core (`01_KERNEL`).
 
-  <h1>Built with AI Studio</h2>
+## Quick Start
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+```bash
+npm install
+npm run dev
+```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+The dev server runs on `http://0.0.0.0:3000`.
 
-</div>
+## Core API Endpoints
+
+- `GET /health` — Kernel heartbeat (`Merlin_Omega`)
+- `GET /system/health` — Full engine status & metrics (`RADIANT`)
+- `POST /command` — Route natural language intents through `Merlin_Omega`
+- `POST /agent/dispatch` — Dispatch tasks to Knight Swarm agents (`MERLIN`, `LANCELOT`, `MORGANA`, `ANYA`, `GARETH`)
+- `GET /memory/query?q=...` — Query the in-memory Ouroboros GraphRAG vault
+- `POST /memory/store` — Persist a memory node in the in-memory vault
+- `GET /api/manifest` — System manifest and Singularity Lattice Roster
+- `GET /api/ledger` — Provenance Ledger audit log
+- `GET /api/notebooks` / `POST /api/notebooks` — Open Notebook Brain store

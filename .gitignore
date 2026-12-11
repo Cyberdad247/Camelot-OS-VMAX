@@ -1,0 +1,346 @@
+# CAMELOT OS: GLOBAL ROOT GITIGNORE
+
+# 1. Credentials & Keys
+*_credentials
+*_creds.json
+*creds.json
+oauth_creds.json
+google_accounts.json
+mcp-oauth-tokens*.json
+.git-credentials
+.gitconfig
+.env
+.env.*
+.env.local
+.env.*.local
+!.env.example
+*.env
+.env.enc
+secrets.json
+*.key
+*.pem
+# KBA drone local rotated secrets (never commit)
+**/.drone_secrets.ps1
+.modal.toml
+**/.modal.toml
+auth.json
+cap_sid
+
+# 2. Sensitive config (re-include non-secret cartridges)
+!01_KERNEL/config/cartridges.json
+
+# 3. Backups & Temps
+*.bak
+.antigravity_backups/
+temp/
+tmp/
+!hive-core/workspace/tmp/
+!hive-core/workspace/tmp/**
+tmp_awesome_repo/
+data/.pytest_tmp/
+data/.pytest_temp/
+03_VAULT/runtime_state/wasm_sandbox/
+03_VAULT/runtime_state/sandboxes/
+03_VAULT/runtime_state/workers/
+03_VAULT/runtime_state/harness_heartbeat.jsonl
+03_VAULT/runtime_state/boot_snapshot.json
+03_VAULT/runtime_state/*_snapshot.json
+03_VAULT/memory/qdrant/
+03_VAULT/runtime_state/evaluation/
+03_VAULT/runtime_state/finance_ledger/
+03_VAULT/runtime_state/crm_sync/
+03_VAULT/runtime_state/snapshots/
+03_VAULT/runtime_state/inference_receipts/
+03_VAULT/runtime_state/ravenry_mail/
+03_VAULT/runtime_state/*.pid
+03_VAULT/firnflow/
+*.pid
+
+# 4. Python / Node Runtime
+__pycache__/
+*.pyc
+node_modules/
+**/node_modules/
+.next/
+dist/
+build/
+.turbo/
+out/
+data/go-build/
+.pytest_cache/
+.venv/
+tools/notebooklm-py/
+tools/arthurian-omni-forge/
+tools/agent-reach/
+*.egg-info/
+target/
+
+# Built RTK bridge DLL (P1-T09) — crate source is tracked, the binary is not
+control_plane/rtk/rtk.dll
+*.dll
+
+# 5. OS / IDE / Tool artifacts
+*.log
+.cache/
+.archon/
+.cargo/
+.codex/
+.ruff_cache/
+.runtime_logs/
+.secrets_backup/
+.vscode/
+.omp/
+.understand-anything/
+.colony/
+.cursor/
+.claude/
+.gemini/
+.DS_Store
+Thumbs.db
+.vercel/
+.lmstudio-home-pointer
+.venv_camelot/
+logs/
+
+# Unix socket and Windows special files (git-add blockers)
+04_KINETIC/multivoice/camelot_multivoice.sock
+nul
+
+# Vendored / nested-analysis projects and generated test output
+.analysis/
+tests/tmp_vault_audit/
+
+# ChromaDB test-run artifacts (UUID-named .bin dirs regenerated on every test)
+tests/tmp_*/
+
+# Camelot generated runtime state
+graft/
+.hive/context/
+# Runtime databases and memory stores (binary churn — never version)
+*.rdb
+01_KERNEL/memory/tissue/*.toon
+01_KERNEL/titan/memory/*.toon
+01_KERNEL/titan/Data_Pipeline/*.db
+01_KERNEL/titan/Titan_Graph/chromadb/*.sqlite3
+01_KERNEL/agora/Squires/data/sqlite-db/*.sqlite
+03_VAULT/runtime_state/universal_vkg_crystal.toon
+03_VAULT/runtime_state/nano_swarm_dry_runs/
+03_VAULT/runtime_state/preflight/
+03_VAULT/runtime_state/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*/
+bin/bifrost_engine
+.runtime_logs/
+03_VAULT/runtime_state/nano_swarm_generated/
+03_VAULT/runtime_state/nano_swarm_supervisor_logs/
+03_VAULT/runtime_state/sentinel_forensic_report_latest.json
+03_VAULT/runtime_state/sentinel_integrity_baseline.json
+bin/interceptor.py
+control_plane/orchestrator.py
+control_plane/st_brain.py
+
+# 5b. High-risk local state and secret archives
+00_SECURE_ARCHIVE/
+99_ARCHIVE/*
+# Exception: infra_purge rollback backups MUST stay tracked (IMPLEMENTATION_INFRA_PURGE.md §6.1)
+!99_ARCHIVE/infra_purge_backup/
+03_VAULT/00_SECURE_ARCHIVE/
+03_VAULT/credentials/
+03_VAULT/UKG/UKG_MEMORY.jsonld
+03_VAULT/.modal.toml
+03_VAULT/training/configs/.gemini/
+03_VAULT/training/configs/.notebooklm-mcp-cli/
+03_VAULT/training/configs/.pytest_cache/
+03_VAULT/training/configs/**/Local State
+03_VAULT/training/configs/**/Cookies
+03_VAULT/training/configs/**/Login Data*
+03_VAULT/training/configs/**/Web Data
+
+# 6. CLI runtime data (keep source, exclude DB/logs)
+.camelot/ouroboros.db
+.camelot/logs/
+.camelot/__pycache__/
+.camelot/knights/__pycache__/
+*.db
+*.sqlite
+*.sqlite3
+installation_id
+
+# 6a. Build outputs / compiled binaries
+*.exe
+*.pdb
+*.tsbuildinfo
+benchmark-report.json
+
+# Prisma generated clients (regenerate via `prisma generate`; never commit)
+**/src/generated/
+
+# 6b. Oversized local/vendor binaries not suitable for GitHub
+02_FORGE/kinetic/bin/
+docs/EXTERNAL/piper/models/
+docs/reference/EXTERNAL/
+
+# 6c. openclaw build artifacts (electron/vscode fork — rebuild with npm run build)
+02_FORGE/apps/openclaw/.local/
+02_FORGE/apps/openclaw/bundled-plugin-runtime-deps/
+02_FORGE/apps/openclaw/dist-runtime/
+02_FORGE/apps/openclaw/extensions/
+
+# 6d. Browser profiles — never belong in source tree
+**/.gemini/antigravity*/
+**/.gemini/Profile*/
+**/.gemini/Default/
+**/.gemini/OptGuideOnDeviceModel/
+**/.gemini/brain/
+**/.gemini/conversations/
+**/.gemini/browser_recordings/
+
+# (duplicate entries removed — covered above)
+
+# Git Worktrees
+.worktrees/
+
+# Superpowers SDD session state (briefs/reports/review diffs — tool state)
+.superpowers/
+
+# _tmp/ scratch — one-off scripts are tracked; runtime data and checkouts are not
+_tmp/omniroute/
+_tmp/omniroute-data/
+_tmp/omniroute-data-debug/
+_tmp/open-claude-cowork-upstream/
+
+# Regenerable scratchpad downloads, backups, and generated maps (final pass)
+03_VAULT/99_SCRATCHPAD/SCAVENGE_DOWNLOADS/
+03_VAULT/Missions/*.recovery-backup
+/entiremap.md
+03_VAULT/runtime_state/squire_index_scan.json
+03_VAULT/runtime_state/squire_index_scan.json.gz
+
+# Historical harness queue dumps — keep only the compressed archive (.gz)
+99_HISTORY/harness_queue_archive/*.jsonl
+
+# Go build binaries (tsnet node_c etc.) — source is tracked, binaries are not
+*.exe
+01_KERNEL/mesh/node_c/node_c
+
+# Qdrant vector store (runtime data — rebuilt at boot, never commit)
+data/qdrant/
+
+# --- KOR audit hardening: stop tracking regenerable runtime/memory state ---
+03_VAULT/runtime_state/*.json-ld
+03_VAULT/runtime_state/*_latest.json
+03_VAULT/runtime_state/**/*_latest.json
+03_VAULT/runtime_state/system_triage/
+03_VAULT/runtime_state/camelot*.toon*
+03_VAULT/runtime_state/cloudbrain_sync_queue.jsonl
+03_VAULT/runtime_state/hermes_prime_phial.json
+03_VAULT/runtime_state/hermes_prime_deployments/
+03_VAULT/firnflow/*.json
+03_VAULT/memory/l2_index/
+.qdrant-initialized
+*.exe~
+03_VAULT/runtime_state/manifest.json-ld
+03_VAULT/runtime_state/sir_codex_directory_purge/
+
+# Qdrant vector DB on-disk state (live data, not source — config.yaml stays tracked)
+data/qdrant/storage/
+
+# Prisma generated client (regenerate via `prisma generate`)
+**/generated/client/
+
+# Ephemeral boot logs (regenerated each boot)
+boot_results.json
+boot_status.json
+
+# Cybertronia server runtime
+01_KERNEL/senses/bifrost_go_sidecar/bifrost_sidecar.exe
+logs/cybertronia/
+control_plane/cybertronia.node.env
+
+# MemCastle local vector store (runtime data)
+03_VAULT/memory/memcastle.db*
+
+# Gradio headless viewer staged uploads / diagnostic artifacts
+staged_uploads/
+verify_photo_viewer_*.html
+verify_photo_viewer_*.png
+spv_diag*.py
+test_browser_upload_failure.html
+
+# Orphaned submodule gitlinks (no .gitmodules was ever maintained) —
+# vendored reference copies, kept on disk but untracked. See audit 2026-08-15.
+.camelot/vault/staging/agency-agents
+.camelot/vault/staging/openclaude
+.camelot/vault/staging/starship
+01_KERNEL/system/omniroute_sandbox/mcp_repo/browser
+01_KERNEL/system/omniroute_sandbox/mcp_repo/servers
+02_FORGE/KINETIC_ARMORY/SpacetimeDB
+02_FORGE/KINETIC_ARMORY/VibeVoice
+02_FORGE/KINETIC_ARMORY/claw-code-agent
+02_FORGE/KINETIC_ARMORY/goose
+02_FORGE/KINETIC_ARMORY/hermes-agent
+02_FORGE/KINETIC_ARMORY/lightpanda-browser
+02_FORGE/KINETIC_ARMORY/livekit
+02_FORGE/KINETIC_ARMORY/mcp_web_search
+02_FORGE/KINETIC_ARMORY/tiny-tts
+
+# Camelot-Ecosystem constellation — Cyberdad247 org repos vendored 2026-08-15
+# (Phase 0 integration; see docs/architecture/integrations.md). Camelot-Ecosystem
+# itself is this repo (origin); not re-cloned.
+02_FORGE/KINETIC_ARMORY/Kickbox-audio
+02_FORGE/KINETIC_ARMORY/LiteRT-LM
+02_FORGE/KINETIC_ARMORY/Multivoice-router
+02_FORGE/KINETIC_ARMORY/abseil-cpp
+02_FORGE/KINETIC_ARMORY/ansible
+02_FORGE/KINETIC_ARMORY/grpc
+02_FORGE/KINETIC_ARMORY/huginn
+02_FORGE/KINETIC_ARMORY/openai-oauth
+02_FORGE/KINETIC_ARMORY/openinterpreter
+02_FORGE/KINETIC_ARMORY/Keys-Setup-Autonomous-Self-Improving-Local-Inference-Stack
+02_FORGE/KINETIC_ARMORY/NeuralCompanion
+02_FORGE/KINETIC_ARMORY/freellmapi
+02_FORGE/PORTAL_CORE/Modal/excalibur-resonance/v0-quantum-cinematic-engine
+02_FORGE/apps/lux11
+02_FORGE/dyad-apps/happy-owl-dart
+02_FORGE/dyad-apps/invoice-generator
+02_FORGE/kinetic/rustdesk-server
+02_FORGE/scrcpy
+02_FORGE/tools/pi-mono
+03_VAULT/KINETIC_REFERENCES/CrIBo
+03_VAULT/KINETIC_REFERENCES/rotel
+03_VAULT/Reference_Architectures/openclaw
+03_VAULT/Reference_Architectures/skills/goal-video-resources
+03_VAULT/Reference_Architectures/skills/mattpocock-skills
+03_VAULT/Reference_Architectures/skills/nemanjadotcom-skills
+04_KINETIC/tiny-tts
+camelot-fable-25
+data/session_logs/
+
+# Isolated TypeScript toolchain installed by the `generated-artifact-parity`
+# CI job (see .github/workflows/verify_os.yml Stage 14). Never committed.
+.parity-toolchain/
+
+# Harness golden set: pinned TEST-ONLY public key is committed by design (receipt-chain replay)
+!harness/golden-receipts/sentinel_test_public.pem
+
+# Staging repos for assimilation
+.camelot/staging/
+deploy/multivoice-router/
+
+# Redis append-only dumps (runtime data, never committed)
+appendonly.aof
+appendonly.aof.*
+*.aof
+
+# Local model weights binaries (keep configs/manifests tracked)
+03_VAULT/models/**/*.safetensors
+03_VAULT/models/**/*.ggml
+# graft's local repository settings — not committed.
+/.graft/
+
+# Model weights (625MB+ binary — never commit; rebuilt/downloaded on demand)
+03_VAULT/models/
+
+# Qdrant runtime state on the vault memory path (same rule as data/qdrant/)
+03_VAULT/memory/qdrant/
+
+# Locked pytest temp workspaces (Permission denied for git)
+.pytest_tmp*
