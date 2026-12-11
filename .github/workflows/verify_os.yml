@@ -400,7 +400,7 @@ jobs:
 
       - name: Detect changes to purge-affected paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             infra-purge:
@@ -471,7 +471,7 @@ jobs:
 
       - name: Detect changes to bifrost dispatch paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             bifrost-audit:
@@ -579,7 +579,7 @@ jobs:
 
       - name: Detect changes to excalibur-affected paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             excalibur-paths:
@@ -649,7 +649,7 @@ jobs:
 
       - name: Detect changes to parity-affected files
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             excalibur-parity-paths:
@@ -698,7 +698,7 @@ jobs:
 
       - name: Detect changes to router paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             router-paths:
@@ -768,7 +768,7 @@ jobs:
 
       - name: Detect changes to parity-affected files
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             artifact-paths:
