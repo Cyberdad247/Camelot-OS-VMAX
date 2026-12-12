@@ -8,27 +8,91 @@
 
 :root {
   color-scheme: dark;
-  --obsidian: #050505;
-  --surface-0: #0a0a0a;
-  --surface-1: #121214;
-  --surface-2: #17171a;
+  /* Obsidian Spire Neutrals */
+  --bg-base: #050505;
+  --obsidian: #080b10;
+  --surface-0: #0a0e15;
+  --surface-1: #0d1219;
+  --surface-2: #121923;
+  --bg-surface: #111116;
+  --bg-surface-hover: #1a1a22;
+
+  /* Fused Accents: Sovereign Gold + Neon Purple & Cyan */
   --gold: #d4af37;
   --emerald: #10b981;
+  --accent-primary: #8b5cf6;
+  --accent-secondary: #06b6d4;
+  --accent-gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+  --spire-gradient: linear-gradient(135deg, #d4af37 0%, #8b5cf6 52%, #06b6d4 100%);
+
+  /* Typography */
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #52525b;
+
+  /* Borders & Glassmorphism */
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-highlight: rgba(139, 92, 246, 0.35);
+  --glass-bg: rgba(17, 17, 22, 0.72);
+  --glass-blur: blur(12px);
 }
 
 body {
   background-color: var(--obsidian);
-  color: #f5f5f5;
+  color: var(--text-primary);
   font-family: var(--font-sans);
   letter-spacing: 0.01em;
 }
 
 .font-display {
   font-family: var(--font-display);
+  text-wrap: balance;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-color);
+}
+
+.glow-border {
+  border: 1px solid var(--border-highlight);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.16);
+}
+
+@keyframes page-fade-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tab-fade-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-fade-enter {
+  animation: page-fade-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-tab-fade-enter {
+  animation: tab-fade-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

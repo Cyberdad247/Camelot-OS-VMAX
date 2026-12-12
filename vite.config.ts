@@ -9,15 +9,21 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: [
+        'favicon.ico',
+        'favicon-32x32.png',
+        'favicon-64x64.png',
+        'apple-touch-icon.png',
+        'icon.svg',
+      ],
       manifest: {
         id: '/',
         name: 'Camelot-OS Sovereign Ecosystem',
         short_name: 'Camelot-OS',
         description:
           'Sovereign AI OS Command Center: World Tree HUD, Excalibur Authority Gate, Bifrost Bridge, KBA Executive Suite, and Provenance Ledger.',
-        theme_color: '#0a0a0a',
-        background_color: '#050505',
+        theme_color: '#080b10',
+        background_color: '#05070a',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -43,6 +49,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         runtimeCaching: [
           {

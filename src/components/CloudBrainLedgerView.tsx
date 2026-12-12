@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ContextPacket, EcosystemSnapshot, SearchScope } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
+import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 
 interface CloudBrainLedgerViewProps {
   snapshot: EcosystemSnapshot;
@@ -401,6 +402,13 @@ export function CloudBrainLedgerView({ snapshot, onRefresh }: CloudBrainLedgerVi
 
   return (
     <div className="space-y-8">
+      <WorkspaceHeaderBanner
+        compact
+        kicker="Invisioned Marketing · 2-Mind CloudBrain & Provenance Ledger"
+        title="Twin-Brain Semantic Memory & SHA-256 Receipt Chain"
+        description="Reconcile NotebookLM synthesis packets with sovereign Open-Notebooks memory under strict Epoch fencing and cryptographic provenance verification."
+      />
+
       {/* 2-Mind CloudBrain Architecture Split + Epoch Fencing Control */}
       <section className="grid grid-cols-1 lg:grid-cols-12 border border-white/10 bg-[#0d0d10] divide-y lg:divide-y-0 lg:divide-x divide-white/10">
         {/* Mind 1: NotebookLM */}

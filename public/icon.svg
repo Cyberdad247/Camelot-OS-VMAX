@@ -1,9 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="96" fill="#0A0A0A"/>
-  <rect x="28" y="28" width="456" height="456" rx="72" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="6"/>
-  <polygon points="256,76 408,164 408,348 256,436 104,348 104,164" stroke="#D4AF37" stroke-width="14" fill="#111111"/>
-  <polygon points="256,136 356,194 356,318 256,376 156,318 156,194" stroke="#F5F5F5" stroke-opacity="0.35" stroke-width="6" fill="none"/>
-  <line x1="256" y1="136" x2="256" y2="376" stroke="#D4AF37" stroke-width="12" stroke-linecap="round"/>
-  <line x1="184" y1="214" x2="328" y2="214" stroke="#D4AF37" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="256" cy="214" r="18" fill="#10B981" stroke="#0A0A0A" stroke-width="6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="20" fill="#080b10"/>
+  <defs>
+    <linearGradient id="gold" x1="20" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f7dc88"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#8c6b1c"/>
+    </linearGradient>
+    <linearGradient id="violetShield" x1="64" y1="36" x2="64" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4c2378"/>
+      <stop offset="100%" stop-color="#1a0c2e"/>
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8d6"/>
+      <stop offset="55%" stop-color="#e7be4b"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Royal Circuit Crown -->
+  <path d="M40 34L45 18L56 27L64 13L72 27L83 18L88 34H40Z" fill="#2a1647" stroke="url(#gold)" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="42" y="34" width="44" height="5" rx="2" fill="url(#gold)"/>
+  <!-- Wing Accents -->
+  <path d="M31 44L14 34L22 54L12 58L29 66" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M97 44L114 34L106 54L116 58L99 66" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Heraldic Cyber Shield -->
+  <path d="M64 41L95 50V78C95 95 81 107 64 115C47 107 33 95 33 78V50L64 41Z" fill="url(#violetShield)" stroke="url(#gold)" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Polyhedral Wireframe Lines -->
+  <path d="M64 43V112M35 53L93 88M93 53L35 88M35 76H93" stroke="#a855f7" stroke-opacity="0.38" stroke-width="1"/>
+  <!-- Glowing Hexagonal Crystal Core -->
+  <circle cx="64" cy="74" r="22" fill="url(#coreGlow)" fill-opacity="0.55"/>
+  <polygon points="64,58 77,66 77,82 64,90 51,82 51,66" fill="#211235" stroke="#fde68a" stroke-width="2.5"/>
+  <polygon points="64,63 72,68 72,80 64,85 56,80 56,68" fill="#fef3c7" fill-opacity="0.9"/>
 </svg>

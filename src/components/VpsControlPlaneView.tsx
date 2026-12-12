@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Terminal,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type {
   EcosystemSnapshot,
@@ -16,6 +17,8 @@ import type {
   ShadowEffect,
   SovereignClientSession,
 } from '../shared/types.ts';
+import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import { ColabMcpGpuPanel } from './ColabMcpGpuPanel.tsx';
 
 interface VpsControlPlaneViewProps {
   snapshot: EcosystemSnapshot;
@@ -24,7 +27,32 @@ interface VpsControlPlaneViewProps {
   onRefresh: () => Promise<void>;
 }
 
-type ControlTab = 'shadow' | 'epoch' | 'crystal';
+type ControlTab = 'colab' | 'shadow' | 'epoch' | 'crystal' | 'harness' | 'cli';
+
+const CLI_QUICK_COMMANDS = [
+  'help',
+  'status',
+  'icm status',
+  'icm walk',
+  'artex status',
+  'artex step',
+  'artex findings',
+  'artex gate',
+  'skills stats',
+  'skills search security',
+  'colab status',
+  'colab probe',
+  'colab launch a100',
+  'colab stop',
+  'epoch verify',
+  'harness run',
+  'cgroup audit',
+  'shadow ls',
+  'bifrost probe',
+  'ledger verify',
+  'kba hitl',
+  'epoch bump',
+];
 
 interface SignedEnvelopeResponse {
   schema_version: 'bifrost/1';
@@ -52,7 +80,7 @@ export function VpsControlPlaneView({
   onNavigateToExcalibur,
   onRefresh,
 }: VpsControlPlaneViewProps) {
-  const [activeTab, setActiveTab] = useState<ControlTab>('shadow');
+  const [activeTab, setActiveTab] = useState<ControlTab>('colab');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -88,6 +116,9 @@ export function VpsControlPlaneView({
     reason: string;
     mode: 'intact' | 'tampered';
   } | null>(null);
+
+  // Sovereign CLI console state
+  const [cliCommand, setCliCommand] = useState('status');
 
   const authHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -375,6 +406,62 @@ export function VpsControlPlaneView({
     }
   };
 
+  const handleRunHarness = async () => {
+    setBusyId('run-harness');
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/harness/run', { method: 'POST', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setFeedback({
+        kind: data.report.passed === data.report.total ? 'ok' : 'err',
+        text: `CAMELOT_OS v1.2 Harness ${data.report.runId} completed: ${data.report.passed}/${data.report.total} checks PASSED.`,
+      });
+      await onRefresh();
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Contract harness run failed.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRunCliCommand = async (cmdOverride?: string) => {
+    const command = (cmdOverride ?? cliCommand).trim();
+    if (!command) return;
+    setBusyId('cli-exec');
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/cli/execute', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ command }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          kind: 'err',
+          text: data.error || `Command failed (HTTP ${res.status}).`,
+        });
+      } else {
+        setFeedback({
+          kind: 'ok',
+          text: `Executed "${command}" (receipt ${data.receipt?.receiptHash || 'logged'}).`,
+        });
+      }
+      await onRefresh();
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'CLI execution failed.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const enabledAspectCount = snapshot.vpsAspects.filter((a) => a.enabled).length;
   const cert = snapshot.authorityCertificate;
 
@@ -382,32 +469,30 @@ export function VpsControlPlaneView({
     <div className="space-y-8">
       {/* Header & Top Metrics */}
       <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
-          <div>
-            <div className="text-xs font-mono uppercase tracking-[0.2em] text-[#d4af37]">
-              Camelot-VPS Control Plane · Cybertronia
+        <WorkspaceHeaderBanner
+          compact
+          kicker="Invisioned Marketing · Camelot-VPS Control Plane"
+          title="Colab MCP Cloud GPUs, Shadow Subspace & Ed25519 Epoch"
+          description="Orchestrate NVIDIA cloud GPUs included in your Gemini plan via Google Colab MCP, monitor Cybertronia Vmax Hypervisor cgroups, verify v1.2 invariants, and govern Shadow Subspace micro-VMs."
+          actions={
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+              <span className={sovereignSession ? 'text-emerald-400' : 'text-amber-300'}>
+                {sovereignSession
+                  ? `Lease Active · ${sovereignSession.operator}`
+                  : 'Vault Sealed (Read-Only / L1–L3)'}
+              </span>
+              {!sovereignSession && (
+                <button
+                  type="button"
+                  onClick={onNavigateToExcalibur}
+                  className="px-3.5 py-2 bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Step-Up Bio-Auth
+                </button>
+              )}
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white mt-1">
-              Shadow Subspace, Ed25519 Epoch &amp; Integration Crystal
-            </h1>
-          </div>
-          <div className="flex items-center gap-3 text-xs font-mono">
-            <span className={sovereignSession ? 'text-emerald-400' : 'text-amber-300'}>
-              {sovereignSession
-                ? `Lease Active · ${sovereignSession.operator}`
-                : 'Vault Sealed (Read-Only / L1–L3)'}
-            </span>
-            {!sovereignSession && (
-              <button
-                type="button"
-                onClick={onNavigateToExcalibur}
-                className="px-3 py-1.5 bg-[#d4af37] hover:bg-[#e1be4d] text-[#050505] font-semibold rounded transition-colors cursor-pointer"
-              >
-                Step-Up Bio-Auth
-              </button>
-            )}
-          </div>
-        </div>
+          }
+        />
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-[#0c0c0f] border border-white/10 p-4">
@@ -484,9 +569,12 @@ export function VpsControlPlaneView({
       <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
         {(
           [
+            { id: 'colab', label: 'Colab MCP Cloud GPU', icon: Zap },
             { id: 'shadow', label: 'Shadow Subspace (shadowd)', icon: Terminal },
             { id: 'epoch', label: 'Ed25519 Epoch & Envelopes', icon: KeyRound },
             { id: 'crystal', label: 'VPS Aspects & Crystal', icon: Cpu },
+            { id: 'harness', label: 'Contract Harness (v1.2)', icon: ShieldCheck },
+            { id: 'cli', label: 'Sovereign CLI & Hypervisor', icon: Terminal },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -508,6 +596,16 @@ export function VpsControlPlaneView({
           );
         })}
       </div>
+
+      <div key={activeTab} className="animate-tab-fade-enter">
+        {/* TAB 0: GOOGLE COLAB MCP CLOUD GPU ORCHESTRATOR */}
+        {activeTab === 'colab' && snapshot.colabMcp && (
+          <ColabMcpGpuPanel
+            colabMcp={snapshot.colabMcp}
+            onRefresh={onRefresh}
+            onFeedback={setFeedback}
+          />
+        )}
 
       {/* TAB 1: SHADOW SUBSPACE */}
       {activeTab === 'shadow' && (
@@ -1160,6 +1258,236 @@ export function VpsControlPlaneView({
           </section>
         </div>
       )}
+
+      {/* TAB 4: CAMELOT_OS SADD/LLDD v1.2 CONTRACT HARNESS */}
+      {activeTab === 'harness' && (
+        <section className="space-y-6">
+          <div className="bg-[#0c0c0f] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-xs font-mono text-[#d4af37]">
+                CAMELOT_OS · SADD/LLDD v1.2 Verification Harness
+              </div>
+              <h2 className="font-display text-lg font-semibold text-white mt-1">
+                Live Cryptographic &amp; Governance Invariant Proof
+              </h2>
+              <p className="text-xs text-neutral-400 mt-1">
+                {snapshot.harnessReport
+                  ? `Last run ${snapshot.harnessReport.runId} at ${new Date(snapshot.harnessReport.ranAt).toLocaleTimeString()} · ${snapshot.harnessReport.passed}/${snapshot.harnessReport.total} PASS`
+                  : 'Run the live contract harness to verify all six baseline invariants.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busyId === 'run-harness'}
+              onClick={() => void handleRunHarness()}
+              className="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-[#d4af37] hover:bg-[#e1be4d] disabled:opacity-50 text-[#050505] rounded flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {busyId === 'run-harness' ? 'Verifying Contracts...' : 'Run Contract Harness'}
+            </button>
+          </div>
+
+          <div className="overflow-x-auto bg-[#0c0c0f] border border-white/10">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-white/10 text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                  <th className="py-3 px-4">Contract ID</th>
+                  <th className="py-3 px-4">Invariant</th>
+                  <th className="py-3 px-4">Result</th>
+                  <th className="py-3 px-4">Runtime Evidence</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10 text-xs">
+                {(snapshot.harnessReport?.checks || []).map((check) => (
+                  <tr key={check.id} className="hover:bg-white/[0.02]">
+                    <td className="py-3.5 px-4 font-mono text-[#d4af37] whitespace-nowrap">
+                      {check.id}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-medium text-white">{check.name}</div>
+                      <div className="font-mono text-[11px] text-neutral-500 mt-0.5">
+                        {check.contractRef}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono whitespace-nowrap">
+                      <span
+                        className={
+                          check.status === 'PASS' ? 'text-emerald-400' : 'text-rose-400'
+                        }
+                      >
+                        {check.status} ({check.durationMs}ms)
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-neutral-300">{check.evidence}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 5: BARE-METAL SOVEREIGN CLI & VMAX HYPERVISOR METRICS */}
+      {activeTab === 'cli' && (
+        <section className="space-y-6">
+          {/* Hypervisor Real Telemetry Gauges */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="bg-[#0c0c0f] border border-white/10 p-4 space-y-2">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                Cgroup Memory Floor
+              </div>
+              <div className="font-mono text-xl font-semibold text-white tabular-nums">
+                {snapshot.hypervisor?.rssMb ?? snapshot.hub.activeWorkingSetMb} MB
+              </div>
+              <div className="h-1.5 w-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-[#d4af37]"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        4,
+                        Math.round(
+                          ((snapshot.hypervisor?.rssMb ?? snapshot.hub.activeWorkingSetMb) /
+                            (snapshot.hypervisor?.ramCeilingMb ?? 4096)) *
+                            100,
+                        ),
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="text-[11px] font-mono text-neutral-400 tabular-nums">
+                Heap {snapshot.hypervisor?.heapUsedMb ?? 0} / {snapshot.hypervisor?.heapTotalMb ?? 0}{' '}
+                MB · Ceiling {snapshot.hypervisor?.ramCeilingMb ?? 4096} MB
+              </div>
+            </div>
+
+            <div className="bg-[#0c0c0f] border border-white/10 p-4 space-y-1.5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                Ouroboros Scheduler
+              </div>
+              <div className="font-mono text-sm font-semibold text-emerald-400">
+                {snapshot.hypervisor?.ouroborosMode ?? 'Bounded Active (4 GB Floor)'}
+              </div>
+              <div className="text-xs font-mono text-neutral-400 tabular-nums">
+                Uptime {snapshot.hypervisor?.uptimeSec ?? snapshot.hub.uptimeSec}s
+              </div>
+            </div>
+
+            <div className="bg-[#0c0c0f] border border-white/10 p-4 space-y-1.5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                BitNet 1.58b Tier
+              </div>
+              <div className="font-mono text-sm font-semibold text-[#d4af37]">
+                {snapshot.hypervisor?.bitnetState ?? 'Edge Standby (1.58b)'}
+              </div>
+              <div className="text-xs font-mono text-neutral-400">
+                Zero-copy edge quantization
+              </div>
+            </div>
+
+            <div className="bg-[#0c0c0f] border border-white/10 p-4 space-y-1.5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                MicroVM Shadow Sessions
+              </div>
+              <div className="font-mono text-xl font-semibold text-white tabular-nums">
+                {snapshot.hypervisor?.activeMicroVmSessions ?? activeShadowSessions.length} Active
+              </div>
+              <div className="text-xs font-mono text-neutral-400">ALLOW_R6=0 Enforced</div>
+            </div>
+          </div>
+
+          {/* Allowlisted Sovereign CLI Console */}
+          <div className="bg-[#0c0c0f] border border-white/10 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <div className="text-xs font-mono text-[#d4af37]">
+                  Camelot-VPS · Allowlisted Sovereign CLI (Zero Shell Spawning)
+                </div>
+                <h2 className="font-display text-lg font-semibold text-white">
+                  Bare-Metal Hypervisor Command Console
+                </h2>
+              </div>
+              <span className="text-xs font-mono text-neutral-500">
+                Every command emits a SHA-256 ledger receipt
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {CLI_QUICK_COMMANDS.map((cmd) => (
+                <button
+                  key={cmd}
+                  type="button"
+                  disabled={busyId === 'cli-exec'}
+                  onClick={() => {
+                    setCliCommand(cmd);
+                    void handleRunCliCommand(cmd);
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-mono border border-white/10 bg-[#050505] hover:border-[#d4af37]/60 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  {cmd}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleRunCliCommand();
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <div className="flex-1 flex items-center bg-[#050505] border border-white/15 px-3 focus-within:border-[#d4af37]">
+                <span className="font-mono text-xs text-[#d4af37] mr-2 select-none">
+                  camelot@cybertronia:~$
+                </span>
+                <input
+                  type="text"
+                  value={cliCommand}
+                  onChange={(e) => setCliCommand(e.target.value)}
+                  placeholder="Enter allowlisted command (e.g. status, harness run, cgroup audit)..."
+                  className="w-full bg-transparent py-2.5 text-xs font-mono text-white placeholder:text-neutral-600 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busyId === 'cli-exec' || !cliCommand.trim()}
+                className="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#d4af37] hover:bg-[#e1be4d] disabled:opacity-50 text-[#050505] transition-colors cursor-pointer shrink-0"
+              >
+                {busyId === 'cli-exec' ? 'Running...' : 'Execute'}
+              </button>
+            </form>
+
+            {/* Terminal Output History */}
+            <div className="bg-[#050505] border border-white/10 p-4 space-y-4 max-h-96 overflow-y-auto font-mono text-xs">
+              {(snapshot.cliHistory || []).length === 0 ? (
+                <div className="text-neutral-500">
+                  Console ready. Click any quick command above or run &ldquo;help&rdquo; to inspect
+                  permitted Camelot-VPS bare-metal commands.
+                </div>
+              ) : (
+                (snapshot.cliHistory || []).map((entry) => (
+                  <div key={entry.id} className="space-y-1.5 border-b border-white/5 pb-3 last:border-b-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#d4af37]">
+                        $ {entry.command}
+                      </span>
+                      <span className={entry.ok ? 'text-emerald-400' : 'text-rose-400'}>
+                        {entry.ok ? 'OK' : 'REJECTED'} · {entry.actor} · {entry.receiptHash}
+                      </span>
+                    </div>
+                    <pre className="whitespace-pre-wrap text-neutral-300 leading-relaxed">
+                      {entry.output}
+                    </pre>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+      </div>
     </div>
   );
 }

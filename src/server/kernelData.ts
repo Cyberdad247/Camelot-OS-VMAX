@@ -1,21 +1,32 @@
 import crypto from 'node:crypto';
 import type {
+  ArtexState,
   BifrostRealm,
   BifrostRoute,
   CanonicalDocSummary,
   CartridgeMetadata,
+  ColabMcpState,
   ContextPacket,
   GuildContract,
+  HardwarePresetDefinition,
+  IcmWorkspaceState,
   InferenceRouterNode,
   IntegrationCrystalEntry,
   KbaAudioEnvelope,
+  KbaNanobotTask,
   MemoryNode,
+  MerlinDagRun,
+  MerlinForgeState,
   MissionProposal,
   NodeRecord,
+  NodeShellConfig,
   NotebookEntry,
+  PortfolioCmsState,
   ShadowSession,
   SwarmKnight,
+  VoicePersonaProfile,
   VpsHubAspect,
+  WorkspaceSectionId,
 } from '../shared/types.ts';
 
 export function sha256Short(input: string): string {
@@ -456,6 +467,9 @@ export const INITIAL_KBA_ENVELOPES: KbaAudioEnvelope[] = [
     verificationState: 'Verified',
     durationLabel: '04:18',
     receivedAt: '2026-12-11T07:45:00.000Z',
+    hitlStage: 'APPROVED_SEALED',
+    benchmarkLufs: '-14.0 LUFS · True Peak -1.1 dBTP',
+    transcript: null,
   },
   {
     id: 'env_kba_402',
@@ -467,6 +481,9 @@ export const INITIAL_KBA_ENVELOPES: KbaAudioEnvelope[] = [
     verificationState: 'Pending Approval',
     durationLabel: '38:12',
     receivedAt: '2026-12-11T08:08:00.000Z',
+    hitlStage: 'AWAITING_EXCALIBUR',
+    benchmarkLufs: '-16.2 LUFS · True Peak -1.4 dBTP',
+    transcript: null,
   },
   {
     id: 'env_kba_403',
@@ -478,6 +495,9 @@ export const INITIAL_KBA_ENVELOPES: KbaAudioEnvelope[] = [
     verificationState: 'Simulated',
     durationLabel: '01:05',
     receivedAt: '2026-12-11T08:30:00.000Z',
+    hitlStage: 'PENDING_BENCHMARK',
+    benchmarkLufs: 'Pending benchmark sweep',
+    transcript: null,
   },
 ];
 
@@ -817,6 +837,26 @@ const RAW_CANONICAL_DOCS: Record<string, Omit<CanonicalDocRecord, 'vclHash'>> = 
   aria-live="polite"
 ></section>`,
   },
+  'design-blueprint': {
+    docId: 'DESIGN-004',
+    date: '2026-12-12',
+    title: 'DESIGN.md — Dual-Mode Public Portfolio & Admin PWA Ecosystem Shell',
+    strand: 'Obsidian Spire × Purple/Cyan Glassmorphism · SSI Architecture',
+    reference: 'design.md · Invisioned Marketing · Camelot-OS',
+    summary:
+      'Complete UI/UX audit and developer blueprint uniting the Public Portfolio showcase (3D hero, skills matrix, filterable case studies, timeline, validated contact intake) with the Admin Dashboard CMS (SVG analytics charts, Stripe/PayPal payments, project CRUD, lead inbox, and live SSI JSON/HTML slot endpoints).',
+    invariants: [
+      'Dual-mode App Shell switches seamlessly between Public Portfolio and Admin Shell while enforcing Excalibur Bio-Auth for sensitive deletes and payment settlements.',
+      'Fuses Obsidian Spire Sovereign Gold (#d4af37) with Neon Purple (#8b5cf6) and Cyan (#06b6d4) glassmorphism tokens (--glass-bg, --glass-blur, --border-highlight).',
+      'All workspace headers render WorkspaceHeaderBanner and all modals use BrandedModalFrame with official Invisioned Marketing logo, citadel backdrop, and crown crest.',
+      'SSI endpoints (/api/ssi/slots/:slotName) return typed JSON schemas alongside safely escaped semantic HTML fragments with aria-live="polite".',
+    ],
+    htmxSnippet: `<section
+  hx-get="/api/ssi/slots/project-cards"
+  hx-trigger="load"
+  aria-live="polite"
+></section>`,
+  },
 };
 
 export const CANONICAL_DOC_CONTENT: Record<string, CanonicalDocRecord> = Object.fromEntries(
@@ -1105,6 +1145,18 @@ export const INITIAL_VPS_ASPECTS: VpsHubAspect[] = [
     description: 'Tailscale0 strict mTLS and Ed25519 capability lease enforcement.',
     status: 'HEALTHY',
   },
+  {
+    id: 'aspect_colab_mcp',
+    name: 'Google Colab MCP Cloud GPU Bridge',
+    subsystem: 'gpu_compute_mcp',
+    enabled: true,
+    ports: [11434, 8188],
+    healthEndpoint: '/api/colab-mcp/state',
+    systemdUnit: 'camelot-colab-mcp.service',
+    description:
+      'Bridges local AI agents (Gemini CLI, Antigravity, Claude Code, Codex, Cursor) to NVIDIA T4/L4/A100/H100 Colab GPUs via uvx colab-mcp.',
+    status: 'HEALTHY',
+  },
 ];
 
 export const INTEGRATION_CRYSTAL: IntegrationCrystalEntry[] = [
@@ -1163,6 +1215,70 @@ export const INTEGRATION_CRYSTAL: IntegrationCrystalEntry[] = [
     hubDisposition: 'optional-adapter-or-migration-source',
     authority: 'none',
     requirements: ['p0_authority_memory: false', 'binding_p0_replacement: SQLite-VSS'],
+  },
+  {
+    id: 'googlecolab/colab-mcp',
+    repository: 'https://github.com/googlecolab/colab-mcp',
+    sourceRole: 'Official MCP bridge to Google Colab NVIDIA cloud GPU runtimes',
+    hubDisposition: 'cloud-gpu-compute-cartridge',
+    authority: 'none',
+    requirements: [
+      'notifications/tools/list_changed',
+      'uvx git+https://github.com/googlecolab/colab-mcp',
+      'idle-cu-disconnect-guard',
+      'receipt-logged-dispatch',
+    ],
+  },
+  {
+    id: 'RinDig/icm-architect',
+    repository: 'https://github.com/RinDig/icm-architect',
+    sourceRole: 'Interpretable Context Methodology — folder structure as agent architecture',
+    hubDisposition: 'sovereign-workspace-spine',
+    authority: 'none',
+    requirements: [
+      'AGENTS.md <= 60 lines',
+      'stage-CONTEXT.md contracts',
+      'check.md human/excalibur gates',
+      'cold-agent-walk-test',
+    ],
+  },
+  {
+    id: 'BaaRai/ARTEX',
+    repository: 'https://github.com/BaaRai/ARTEX',
+    sourceRole: 'Autonomous multi-agent penetration testing engine with dual asset/exploration graphs & MITM traffic receipts',
+    hubDisposition: 'excalibur-offensive-defense-engine',
+    authority: 'none',
+    requirements: [
+      'dual-graph-exploration-anchors',
+      'mitm-http-evidence-poe',
+      'argv-prefix-interception-gate',
+      'excalibur-bio-auth-override-guard',
+    ],
+  },
+  {
+    id: 'zed-industries/gpui',
+    repository: 'https://github.com/zed-industries/gpui',
+    sourceRole: 'Rust GPU-accelerated hybrid retained/immediate UI framework (120 FPS / 8.33ms budget)',
+    hubDisposition: 'native-desktop-node-shell-blueprint',
+    authority: 'none',
+    requirements: [
+      'retained-entity-notify-pattern',
+      'compositor-only-web-transitions',
+      'future-native-rust-node-client',
+    ],
+  },
+  {
+    id: 'shintemy/findskills-cli',
+    repository: 'https://github.com/shintemy/findskills-cli',
+    sourceRole: 'FindSkills discovery CLI & MCP API client indexing 118,000+ community AI agent skills',
+    hubDisposition: 'cartridge-vault-skill-discovery-proxy',
+    authority: 'none',
+    requirements: [
+      'ttl-cached-express-proxy',
+      'abort-timeout-resilience',
+      'artex-prompt-injection-scan',
+      'excalibur-bio-auth-promotion-gate',
+    ],
   },
 ];
 
@@ -1309,5 +1425,1890 @@ export function buildInitialInferenceRouters(): InferenceRouterNode[] {
     },
   ];
 }
+
+export const VOICE_PERSONAS: VoicePersonaProfile[] = [
+  {
+    id: 'merlin',
+    name: 'Merlin',
+    title: 'Arch-Strategist & DAG Compiler',
+    division: 'Merlin Orchestrator Plane',
+    voiceName: 'Fenrir',
+    styleDirection: 'Calm, resonant, authoritative strategist delivering clear operational guidance',
+    tagline: 'Synthesizes operator intent into dependency-checked execution DAGs across the Round Table.',
+    capabilities: ['Merlin DAG Compilation', 'Risk Tier Classification', 'Council Synthesis'],
+  },
+  {
+    id: 'arthur',
+    name: 'Arthur',
+    title: 'Sovereign Resolution Arbiter',
+    division: 'Authority Chain',
+    voiceName: 'Charon',
+    styleDirection: 'Measured, noble, dignified executive voice with poised cadence',
+    tagline: 'Issues final mission resolution, Authority Epoch promotions, and binding governance verdicts.',
+    capabilities: ['Epoch Promotion', 'Final Resolution', 'Sovereign Seal'],
+  },
+  {
+    id: 'anya',
+    name: 'Anya',
+    title: 'Intent & CloudBrain Oracle',
+    division: 'Authority Chain',
+    voiceName: 'Kore',
+    styleDirection: 'Crisp, articulate, intelligent narrator with warm technical clarity',
+    tagline: 'Translates natural-language commands into immutable manifests and WorldTree memory briefs.',
+    capabilities: ['Manifest Drafting', '2-Mind CloudBrain', 'Audio Briefings'],
+  },
+  {
+    id: 'heimdall',
+    name: 'Sir Heimdall',
+    title: 'Bifrost Perimeter Gatekeeper',
+    division: 'Core Engineering Vanguard',
+    voiceName: 'Puck',
+    styleDirection: 'Alert, crisp, disciplined security officer reporting perimeter integrity',
+    tagline: 'Guards Ed25519 bifrost/1 envelopes, inference failover quarantine, and Shadow Subspace bounds.',
+    capabilities: ['Ed25519 Envelopes', 'Zero-Trust Quarantine', 'Shadow Subspace Guard'],
+  },
+];
+
+export const INITIAL_MERLIN_DAGS: MerlinDagRun[] = [
+  {
+    id: 'dag_boot_001',
+    intent: 'Verify Camelot-OS Vmax Hypervisor contract baseline and audit Kickbox Audio HITL queue',
+    summary: '3-stage sovereign verification graph linking SADD/LLDD v1.2 harness, Bifrost inference failover, and KBA L4 approval.',
+    model: 'Baseline Kernel Plan',
+    createdAt: '2026-12-11T12:00:00.000Z',
+    receiptHash: sha256Short('dag_boot_001:vmax:baseline'),
+    nodes: [
+      {
+        id: 'n1',
+        title: 'Execute CAMELOT_OS v1.2 Contract Harness',
+        description: 'Validate Ed25519 epoch signature, ALLOW_R6=0, Crystal authority:none, and SHA-256 ledger integrity.',
+        assignedKnight: 'Gideon',
+        riskTier: 'L1',
+        dependsOn: [],
+        status: 'COMPILED',
+        promotedMissionId: null,
+      },
+      {
+        id: 'n2',
+        title: 'Probe Bifrost 4-Router Inference Mesh',
+        description: 'Check live availability and Ed25519 envelope admission across Omni-router, 9router, bit-router, and Atlas.',
+        assignedKnight: 'Sir Hermes',
+        riskTier: 'L2',
+        dependsOn: ['n1'],
+        status: 'COMPILED',
+        promotedMissionId: null,
+      },
+      {
+        id: 'n3',
+        title: 'Seal Kickbox Audio Studio B HITL Handoff',
+        description: 'Bind Excalibur step-up approval to verified -16.2 LUFS mastering digest for info@kickboxaudio.com.',
+        assignedKnight: 'Malik',
+        riskTier: 'L4',
+        dependsOn: ['n1', 'n2'],
+        status: 'COMPILED',
+        promotedMissionId: null,
+      },
+    ],
+  },
+];
+
+export const INITIAL_KBA_NANOBOTS: KbaNanobotTask[] = [
+  {
+    id: 'nbot_001',
+    tenant: 'info@kickboxaudio.com',
+    agent: 'camelot-nanobot · Loudness Auditor',
+    objective: 'Verify EBU R128 / -14 LUFS loudness ceiling and SHA-256 hash on Studio B 24-bit WAV master.',
+    riskTier: 'L2',
+    status: 'SEALED',
+    envelopeId: 'env_kba_401',
+    receiptHash: sha256Short('nbot_001:kba:sealed'),
+    updatedAt: '2026-12-11T07:50:00.000Z',
+  },
+  {
+    id: 'nbot_002',
+    tenant: 'info@kickboxaudio.com',
+    agent: 'camelot-nanobot · Stem Integrity Runner',
+    objective: 'Prepare Bifrost HITL approval manifest for Podcast Episode 42 multi-track broadcast stem.',
+    riskTier: 'L4',
+    status: 'QUEUED',
+    envelopeId: 'env_kba_402',
+    receiptHash: null,
+    updatedAt: '2026-12-11T08:15:00.000Z',
+  },
+];
+
+export const ALL_WORKSPACE_SECTIONS: WorkspaceSectionId[] = [
+  'icm',
+  'portfolio',
+  'forge',
+  'media',
+  'citadel3d',
+  'shell',
+  'worldtree',
+  'excalibur',
+  'voice',
+  'bifrost',
+  'vps',
+  'vault',
+  'kba',
+  'cloudbrain',
+  'intelligence',
+];
+
+export const HARDWARE_PRESETS: HardwarePresetDefinition[] = [
+  {
+    id: 'sovereign-desktop',
+    name: 'Sovereign Desktop',
+    targetHardware: 'Workstation · Multi-Core GPU · Full HUD',
+    ramBudgetMb: 4096,
+    compactHud: false,
+    summary: 'Enables the complete Obsidian Spire suite across ICM Folder Hub, Portfolio CMS, 3D Knight Forge, Creative & Worlds, 3D Citadel Game, Excalibur, Compute & Mesh, and Intelligence Vault.',
+    recommendedSections: [
+      'icm',
+      'portfolio',
+      'forge',
+      'media',
+      'citadel3d',
+      'shell',
+      'worldtree',
+      'excalibur',
+      'voice',
+      'bifrost',
+      'vps',
+      'vault',
+      'kba',
+      'cloudbrain',
+      'intelligence',
+    ],
+  },
+  {
+    id: 's26-ultra-mobile',
+    name: 'S26 Ultra Field Terminal',
+    targetHardware: 'Samsung Galaxy S26 Ultra · Mobile PWA',
+    ramBudgetMb: 2048,
+    compactHud: true,
+    summary: 'Thumb-focused ICM Folder Hub, Excalibur Bio-Auth, Portfolio & Lead triage, 3D Knight Passport handoff, and Bifrost dispatch.',
+    recommendedSections: ['icm', 'portfolio', 'forge', 'shell', 'excalibur', 'voice', 'bifrost', 'worldtree'],
+  },
+  {
+    id: 'bare-metal-edge',
+    name: 'Bare-Metal 4 GB Edge',
+    targetHardware: 'Cybertronia VPS · Cgroup 4 GB Ceiling',
+    ramBudgetMb: 1024,
+    compactHud: true,
+    summary: 'Lean operational shell focused on ICM Folder Hub, VPS & Colab GPU, Sovereign CLI, Bifrost failover, and Excalibur.',
+    recommendedSections: ['icm', 'shell', 'forge', 'vps', 'bifrost', 'excalibur', 'cloudbrain'],
+  },
+  {
+    id: 'kickbox-studio',
+    name: 'Kickbox Studio Console',
+    targetHardware: 'KBA Mastering Suite · DSP Edge Rack',
+    ramBudgetMb: 3072,
+    compactHud: false,
+    summary: 'Tailored for Kickbox Audio HITL envelopes, Gemini transcription, Multivoice personas, and Excalibur approvals.',
+    recommendedSections: ['forge', 'shell', 'kba', 'voice', 'excalibur', 'vault', 'worldtree'],
+  },
+];
+
+export const INITIAL_NODE_SHELL: NodeShellConfig = {
+  profileId: 'node_spire_001',
+  ownerName: 'Sovereign Operator',
+  nodeLabel: 'Obsidian Spire Node #01',
+  hardwarePreset: 'sovereign-desktop',
+  accentTheme: 'obsidian-gold',
+  enabledSections: [...ALL_WORKSPACE_SECTIONS],
+  compactHud: false,
+  avatar: {
+    name: 'Sir Sovereign Prime',
+    callsign: 'EXCAL-SPIRE-01',
+    division: 'Authority Chain',
+    voicePersonaId: 'arthur',
+    armorAlloy: 'obsidian-steel',
+    helmStyle: 'sovereign',
+    coreColor: 'luxora-gold',
+    auraIntensity: 0.78,
+    emblemCode: 'SP-01',
+  },
+  updatedAt: '2026-12-11T18:00:00.000Z',
+};
+
+export const INITIAL_MERLIN_FORGE: MerlinForgeState = {
+  globalAutonomy: 'Bounded',
+  agents: [
+    {
+      id: 'fag_support_01',
+      name: 'Customer Support Agent',
+      role: 'Converse',
+      description: 'Handles client inquiries, support triage, and Excalibur-gated escalation responses.',
+      status: 'Active',
+      model: 'gemini-4-hydrogen',
+      autonomyLevel: 'Bounded',
+      hitlReviewPoints: ['Client Communications', 'Escalation Handling'],
+      systemPrompt:
+        'You are Converse, the Excalibur-governed client communication Knight operating inside Merlin Forge.',
+      temperature: 0.4,
+      maxTokens: 1024,
+      createdAt: '2026-12-10T14:20:00.000Z',
+      lastTestedAt: null,
+      lastTestSummary: null,
+    },
+    {
+      id: 'fag_analytics_02',
+      name: 'Data Analysis Agent',
+      role: 'Insight',
+      description: 'Analyzes Nexus data lake telemetry and compiles verifiable campaign performance briefs.',
+      status: 'Draft',
+      model: 'gemini-4-hydrogen',
+      autonomyLevel: 'Supervised',
+      hitlReviewPoints: ['Insight Validation', 'Report Approval'],
+      systemPrompt:
+        'You are Insight, an analytical agent synthesizing Nexus metrics into structured executive summaries.',
+      temperature: 0.25,
+      maxTokens: 1536,
+      createdAt: '2026-12-10T15:10:00.000Z',
+      lastTestedAt: null,
+      lastTestSummary: null,
+    },
+    {
+      id: 'fag_writer_03',
+      name: 'Content Writer',
+      role: 'Lexica',
+      description: 'Drafts multi-channel marketing copy, release announcements, and campaign briefs for HITL review.',
+      status: 'Inactive',
+      model: 'gemini-4-hydrogen',
+      autonomyLevel: 'Supervised',
+      hitlReviewPoints: ['Content Creation', 'Brand Alignment'],
+      systemPrompt:
+        'You are Lexica, a precision brand copywriter forging crisp, sovereign campaign drafts.',
+      temperature: 0.7,
+      maxTokens: 2048,
+      createdAt: '2026-12-10T16:00:00.000Z',
+      lastTestedAt: null,
+      lastTestSummary: null,
+    },
+  ],
+  contentItems: [
+    {
+      id: 'cnt_001',
+      title: '10 Digital Marketing Trends for Sovereign Brands',
+      contentType: 'Blog Post',
+      status: 'Review',
+      assignedAgent: 'Lexica',
+      brief: 'Long-form authority piece highlighting agentic workflows, zero-trust brand pipelines, and HITL quality gates.',
+      body: 'Digital marketing continues to evolve at a rapid pace. Sovereign teams are pairing multi-agent Synapse pipelines with human-in-the-loop Excalibur approvals to ship faster without sacrificing brand voice.',
+      updatedAt: '2026-12-11T16:40:00.000Z',
+      receiptHash: null,
+    },
+    {
+      id: 'cnt_002',
+      title: 'Product Launch Announcement — Obsidian Spire',
+      contentType: 'Email',
+      status: 'Draft',
+      assignedAgent: 'Strategos',
+      brief: 'Launch sequence email introducing the Obsidian Spire Node Shell and 3D Avatar Knight architecture.',
+      body: 'Introducing the Obsidian Spire Node Shell: forge your 3D Avatar Knight, tailor your command surface, and cross hardware with Ed25519-signed Node Passports.',
+      updatedAt: '2026-12-11T17:15:00.000Z',
+      receiptHash: null,
+    },
+    {
+      id: 'cnt_003',
+      title: 'Summer Studio Mastering Promotion',
+      contentType: 'Social Post',
+      status: 'Approved',
+      assignedAgent: 'Connecta',
+      brief: 'Kickbox Audio Studio B social campaign announcing 24-bit mastering turnaround slots.',
+      body: 'Studio B mastering slots are open. Verified -14 LUFS loudness delivery with cryptographic proof envelopes via Kickbox Audio.',
+      updatedAt: '2026-12-11T18:05:00.000Z',
+      receiptHash: sha256Short('cnt_003:approved'),
+    },
+  ],
+  synapseNodes: [
+    { id: 'syn_1', kind: 'agent', label: 'Strategos', subtitle: 'Strategic Planning', x: 8, y: 24 },
+    { id: 'syn_2', kind: 'agent', label: 'Lexica', subtitle: 'Content Creation', x: 32, y: 18 },
+    { id: 'syn_3', kind: 'symbolect', label: 'Human Review', subtitle: 'Oculus HITL Gate', x: 56, y: 26 },
+    { id: 'syn_4', kind: 'agent', label: 'Optimus', subtitle: 'Campaign Optimization', x: 80, y: 18 },
+    { id: 'syn_5', kind: 'symbolect', label: 'Approve', subtitle: 'Excalibur Dispatch', x: 80, y: 66 },
+  ],
+  synapseEdges: [
+    { id: 'edge_1', from: 'syn_1', to: 'syn_2', condition: 'Brief Ready' },
+    { id: 'edge_2', from: 'syn_2', to: 'syn_3', condition: 'Draft Complete' },
+    { id: 'edge_3', from: 'syn_3', to: 'syn_4', condition: 'Approved' },
+    { id: 'edge_4', from: 'syn_4', to: 'syn_5', condition: 'ROI Verified' },
+  ],
+  dataSources: [
+    {
+      id: 'ds_ga4',
+      name: 'Google Analytics',
+      provider: 'Google Analytics 4',
+      accountId: 'GA-12345',
+      status: 'Connected',
+      lastSyncedAt: '2026-12-11T17:42:00.000Z',
+      recordsSynced: 14820,
+    },
+    {
+      id: 'ds_meta',
+      name: 'Meta Ads',
+      provider: 'Meta Marketing API',
+      accountId: 'META-67890',
+      status: 'Disconnected',
+      lastSyncedAt: null,
+      recordsSynced: 0,
+    },
+  ],
+  oculusReviews: [
+    {
+      id: 'ocr_001',
+      title: 'Blog Post Review',
+      agentRole: 'Lexica',
+      priority: 'High',
+      summary: 'Review blog post about digital marketing trends before external publication.',
+      draftExcerpt:
+        'Digital marketing continues to evolve at a rapid pace. In this article, we explore sovereign AI workflows paired with human approval gates...',
+      status: 'Pending',
+      createdAt: '2026-12-12T03:12:32.000Z',
+      promotedMissionId: null,
+      receiptHash: null,
+    },
+    {
+      id: 'ocr_002',
+      title: 'Campaign Launch Approval',
+      agentRole: 'Strategos',
+      priority: 'Medium',
+      summary: 'Approve new email campaign sequence for Obsidian Spire product launch.',
+      draftExcerpt:
+        'Three-touch executive launch brief targeting creative studios and sovereign infrastructure leads.',
+      status: 'Pending',
+      createdAt: '2026-12-12T01:42:32.000Z',
+      promotedMissionId: null,
+      receiptHash: null,
+    },
+    {
+      id: 'ocr_003',
+      title: 'Budget Adjustment',
+      agentRole: 'Optimus',
+      priority: 'Low',
+      summary: 'Review proposed budget reallocation across Meta Ads and high-intent search.',
+      draftExcerpt:
+        'Shift 15% of display allocation toward high-converting studio mastering lead segments.',
+      status: 'Pending',
+      createdAt: '2026-12-11T22:42:32.000Z',
+      promotedMissionId: null,
+      receiptHash: null,
+    },
+  ],
+};
+
+export const INITIAL_PORTFOLIO_CMS: PortfolioCmsState = {
+  profile: {
+    brandName: 'Invisioned Marketing',
+    architectName: 'VaShawn O. Head',
+    roleTitle: 'Digital Experience & Agentic Systems Architect',
+    tagline:
+      'Crafting futuristic digital experiences, sovereign AI ecosystems, and spatial web products that feel effortless to use.',
+    storyHeadline: 'Passionate about creating meaningful digital experiences',
+    bio: 'Founder of Invisioned Marketing — Agentic Systems Consulting and chief architect of Camelot-OS. I help creative founders, agencies, and modern enterprises turn complex ideas into clear, high-impact digital platforms with intuitive interfaces, crisp visual storytelling, and rock-solid engineering.',
+    location: 'Cleveland, OH · Global Remote',
+    availabilityLabel: 'Available for Select Projects & Advisory',
+    contactEmail: 'architect@invisionedmarketing.com',
+    contactPhone: '+1 (216) 555-0194',
+    portraitUrl: 'preset:brand-logo',
+    heroVisualMode: 'crystal-cube',
+    metrics: [
+      { label: 'Years Experience', value: '8+', note: 'Product, Brand & Systems' },
+      { label: 'Projects Delivered', value: '120+', note: 'Web, 3D & AI Platforms' },
+      { label: 'Enterprise Clients', value: '38+', note: 'Global Studios & Brands' },
+      { label: 'Client Satisfaction', value: '100%', note: 'Verified Delivery Record' },
+    ],
+    journeyMilestones: [
+      { id: 'jm_1', year: '2019', label: 'Brand & UI/UX Studio', caption: 'Visual systems & agency craft' },
+      { id: 'jm_2', year: '2021', label: 'Interactive WebGL & Media', caption: '3D product experiences' },
+      { id: 'jm_3', year: '2023', label: '1VIZION & Audio Platforms', caption: 'Creator & studio tooling' },
+      { id: 'jm_4', year: '2024', label: 'Invisioned Marketing', caption: 'Agentic Systems Consulting' },
+      { id: 'jm_5', year: 'Present', label: 'Camelot-OS Ecosystem', caption: 'Dual-Mode Sovereign PWA' },
+    ],
+  },
+  categories: ['Agentic AI', 'Spatial 3D', 'Audio & Media', 'PWA Architecture'],
+  skills: [
+    {
+      id: 'sk_agentic',
+      name: 'Agentic AI & Automation',
+      category: 'AI & Governance',
+      proficiency: 98,
+      detail: 'Human-in-the-loop AI workflows, multi-agent strategy, and safe automated operations.',
+    },
+    {
+      id: 'sk_ts_pwa',
+      name: 'React, TypeScript & PWAs',
+      category: 'Frontend & 3D',
+      proficiency: 96,
+      detail: 'Fast, mobile-ready web apps that install cleanly on phones and desktops with offline support.',
+    },
+    {
+      id: 'sk_design_sys',
+      name: 'UI/UX & Brand Systems',
+      category: 'Design & Brand',
+      proficiency: 95,
+      detail: 'High-contrast dark glassmorphism, effortless navigation, and cohesive visual identity.',
+    },
+    {
+      id: 'sk_hypervisor',
+      name: 'Full-Stack & Cloud APIs',
+      category: 'Architecture',
+      proficiency: 94,
+      detail: 'Reliable Node.js backends, real-time live updates, and secure authentication.',
+    },
+    {
+      id: 'sk_mesh',
+      name: 'Multi-Model AI Routing',
+      category: 'AI & Governance',
+      proficiency: 93,
+      detail: 'Resilient AI routing across multiple models with automatic zero-downtime failover.',
+    },
+    {
+      id: 'sk_webgl',
+      name: 'Three.js & 3D Experiences',
+      category: 'Frontend & 3D',
+      proficiency: 92,
+      detail: 'Interactive 3D models, lighting, and visual showcases optimized for every screen.',
+    },
+  ],
+  experience: [
+    {
+      id: 'exp_01',
+      period: '2024 — Present',
+      role: 'Founder & Chief Digital Architect',
+      organization: 'Invisioned Marketing — Agentic Systems Consulting',
+      location: 'Cleveland, OH',
+      summary:
+        'Leading strategy, product design, and engineering for Camelot-OS and bespoke client ecosystems that unite sleek public websites with easy-to-manage executive dashboards.',
+      highlights: [
+        'Designed the dual-mode Public Portfolio & Admin CMS PWA experience for non-technical teams',
+        'Built interactive 3D brand showcases and mobile-ready QR identity handoffs',
+        'Delivered Kickbox Audio Enterprise studio mastering workflow & client approval suite',
+      ],
+    },
+    {
+      id: 'exp_02',
+      period: '2022 — 2024',
+      role: 'Principal Product & Interactive Engineer',
+      organization: '1VIZION RCRDS & Head Artworks LLC',
+      location: 'Remote',
+      summary:
+        'Directed digital product architecture across music release pipelines, artist portfolios, and automated catalog management.',
+      highlights: [
+        'Launched automated release quality checks and artwork compliance pipelines',
+        'Reduced catalog launch turnaround by 64% using reusable visual templates',
+      ],
+    },
+    {
+      id: 'exp_03',
+      period: '2019 — 2022',
+      role: 'Lead Creative Technologist & UI/UX Director',
+      organization: 'Independent Digital Agency Collective',
+      location: 'Midwest / Remote',
+      summary:
+        'Created flagship brand identities, interactive client portals, and Stripe/PayPal billing dashboards for creative studios and B2B companies.',
+      highlights: [
+        'Standardized accessible dark-mode UI systems achieving 95+ Lighthouse scores',
+        'Streamlined client onboarding with self-service project status and invoice tracking',
+      ],
+    },
+  ],
+  education: [
+    {
+      id: 'edu_01',
+      period: '2015 — 2019',
+      degree: 'B.S. in Digital Media & Systems Design',
+      institution: 'Cleveland State University',
+      detail: 'Focused on Human-Computer Interaction, visual communication, and web software architecture.',
+    },
+    {
+      id: 'edu_02',
+      period: '2023',
+      degree: 'Executive Certificate in Applied AI Systems',
+      institution: 'Agentic Systems Institute',
+      detail: 'Specialized in human-in-the-loop governance, reliable multi-agent workflows, and safety design.',
+    },
+  ],
+  certifications: [
+    {
+      id: 'cert_01',
+      year: '2025',
+      title: 'Certified Progressive Web App & Performance Architect',
+      issuer: 'Open Web Standards Guild',
+      credentialId: 'PWA-ARCH-2025-884',
+    },
+    {
+      id: 'cert_02',
+      year: '2024',
+      title: 'Human-Centered AI & Zero-Trust Product Governance',
+      issuer: 'Invisioned Systems Council',
+      credentialId: 'HCAI-GOV-2024-419',
+    },
+    {
+      id: 'cert_03',
+      year: '2023',
+      title: 'Spatial WebGL & Interactive 3D Systems Specialist',
+      issuer: 'Creative Technologists Collective',
+      credentialId: 'WEBGL-3D-2023-207',
+    },
+  ],
+  socialLinks: [
+    {
+      id: 'soc_linkedin',
+      platform: 'LinkedIn',
+      handle: 'in/invisioned-marketing',
+      url: 'https://linkedin.com',
+      visible: true,
+    },
+    {
+      id: 'soc_github',
+      platform: 'GitHub',
+      handle: '@invisioned-systems',
+      url: 'https://github.com',
+      visible: true,
+    },
+    {
+      id: 'soc_x',
+      platform: 'X / Twitter',
+      handle: '@invisionedmktg',
+      url: 'https://x.com',
+      visible: true,
+    },
+    {
+      id: 'soc_dribbble',
+      platform: 'Dribbble',
+      handle: 'dribbble.com/invisioned',
+      url: 'https://dribbble.com',
+      visible: true,
+    },
+    {
+      id: 'soc_website',
+      platform: 'Website',
+      handle: 'invisionedmarketing.com',
+      url: 'https://camelot-os.invisionedmarketing.com',
+      visible: true,
+    },
+  ],
+  projects: [
+    {
+      id: 'proj_001',
+      title: 'Camelot-OS Sovereign Spire',
+      subtitle: 'Dual-Mode Agentic OS & SSI PWA Ecosystem Shell',
+      category: 'Agentic AI',
+      description:
+        'Flagship sovereign operating environment uniting an 18-Knight autonomous swarm, Excalibur Defense Grid Console, Merlin Forge orchestration, and an installable offline-resilient PWA App Shell with SHA-256 receipt provenance.',
+      imageUrl: 'preset:sovereign-os',
+      galleryImages: ['preset:sovereign-os', 'preset:citadel'],
+      tags: ['Agentic AI', 'PWA', 'SSR/SSI', 'TypeScript'],
+      status: 'Active',
+      client: 'Invisioned Marketing Inc.',
+      metrics: '4096 MB Edge Ceiling · 100% Receipt Verified',
+      liveUrl: 'https://camelot-os.invisionedmarketing.com',
+      featured: true,
+      updatedAt: '2026-12-12T07:30:00.000Z',
+    },
+    {
+      id: 'proj_002',
+      title: 'Excalibur 3D Knight Forge',
+      subtitle: 'Procedural WebGL2 Avatar Studio & Ed25519 Passports',
+      category: 'Spatial 3D',
+      description:
+        'Interactive Three.js metallic PBR studio allowing operators to sculpt custom sovereign Knight avatars, inspect live node orbits, and transfer identity across workstations and S26 Ultra mobile terminals via signed QR Passports.',
+      imageUrl: 'preset:spatial-forge',
+      galleryImages: ['preset:spatial-forge', 'preset:sovereign-os'],
+      tags: ['Three.js', 'WebGL2', 'Ed25519', 'UI/UX'],
+      status: 'Active',
+      client: 'Camelot-OS Core',
+      metrics: '60 FPS Shared WebGL Context · 4 Alloy Profiles',
+      liveUrl: 'https://forge.camelot-os.dev',
+      featured: true,
+      updatedAt: '2026-12-11T19:15:00.000Z',
+    },
+    {
+      id: 'proj_003',
+      title: 'Kickbox Audio HITL Studio',
+      subtitle: 'Cryptographic Mastering Envelopes & Voice Ops',
+      category: 'Audio & Media',
+      description:
+        'Tenant-isolated executive suite for Kickbox Audio featuring -14 LUFS loudness auditing, Gemini audio transcription, multi-persona Arthurian voice synthesis, and Excalibur human approval gates.',
+      imageUrl: 'preset:audio-engine',
+      galleryImages: ['preset:audio-engine', 'preset:citadel'],
+      tags: ['Audio DSP', 'Gemini API', 'HITL', 'Multi-Tenant'],
+      status: 'Active',
+      client: 'Kickbox Audio',
+      metrics: '-14.0 LUFS Verified · 25-Knight Ops Division',
+      liveUrl: 'https://kba.invisionedmarketing.com',
+      featured: true,
+      updatedAt: '2026-12-11T14:40:00.000Z',
+    },
+    {
+      id: 'proj_004',
+      title: 'Knights of the Round Citadel Portal',
+      subtitle: 'Bifrost 4-Router Omni-Mesh & Hypermedia Docs',
+      category: 'PWA Architecture',
+      description:
+        'Architectural multi-router inference fabric connecting OmniRoute, 9Router, BitRouter 1.58b, and Atlas Inference with 2-Mind CloudBrain epoch fencing and HTMX/SSI hypermedia fragments.',
+      imageUrl: 'preset:citadel',
+      galleryImages: ['preset:citadel', 'preset:sovereign-os'],
+      tags: ['HTMX / SSI', 'WebMCP', 'Bifrost Mesh', 'CloudBrain'],
+      status: 'Draft',
+      client: 'Cybertronia Infrastructure',
+      metrics: '4-Router Failover · 5 WebMCP Tools',
+      liveUrl: 'https://htmx-docs.vercel.app',
+      featured: false,
+      updatedAt: '2026-12-10T22:10:00.000Z',
+    },
+  ],
+  payments: [
+    {
+      id: 'pay_001',
+      invoiceCode: 'INV-2026-409',
+      clientName: 'Kickbox Audio LLC',
+      clientEmail: 'billing@kickboxaudio.com',
+      projectTitle: 'KBA Executive HITL Mastering Cartridge',
+      provider: 'Stripe',
+      amountUsd: 12500,
+      status: 'Success',
+      createdAt: '2026-12-08T15:20:00.000Z',
+      settledAt: '2026-12-08T15:21:14.000Z',
+      receiptHash: sha256Short('pay_001:INV-2026-409:settled'),
+    },
+    {
+      id: 'pay_002',
+      invoiceCode: 'INV-2026-412',
+      clientName: '1VIZION RCRDS',
+      clientEmail: 'royalties@1vizionrcrds.com',
+      projectTitle: 'Release 71228 Distribution & UPC Vault',
+      provider: 'Stripe',
+      amountUsd: 6800,
+      status: 'Success',
+      createdAt: '2026-12-09T11:05:00.000Z',
+      settledAt: '2026-12-09T11:06:02.000Z',
+      receiptHash: sha256Short('pay_002:INV-2026-412:settled'),
+    },
+    {
+      id: 'pay_003',
+      invoiceCode: 'INV-2026-415',
+      clientName: 'Vanguard Spatial Media',
+      clientEmail: 'finance@vanguardspatial.io',
+      projectTitle: 'WebGL2 Executive Showcase & SSI Portal',
+      provider: 'PayPal',
+      amountUsd: 9400,
+      status: 'Pending',
+      createdAt: '2026-12-11T16:45:00.000Z',
+      settledAt: null,
+      receiptHash: null,
+    },
+    {
+      id: 'pay_004',
+      invoiceCode: 'INV-2026-416',
+      clientName: 'Head Artworks LLC',
+      clientEmail: 'ops@headartworks.com',
+      projectTitle: 'Artisan Commerce Catalog & Midas Pipeline',
+      provider: 'Stripe',
+      amountUsd: 4200,
+      status: 'Success',
+      createdAt: '2026-12-11T18:10:00.000Z',
+      settledAt: '2026-12-11T18:12:00.000Z',
+      receiptHash: sha256Short('pay_004:INV-2026-416:settled'),
+    },
+    {
+      id: 'pay_005',
+      invoiceCode: 'INV-2026-418',
+      clientName: 'Northstar Creative Group',
+      clientEmail: 'ap@northstarcreative.co',
+      projectTitle: 'Agentic Advisory Retainer — Dec Cycle',
+      provider: 'PayPal',
+      amountUsd: 3500,
+      status: 'Failed',
+      createdAt: '2026-12-12T02:15:00.000Z',
+      settledAt: null,
+      receiptHash: null,
+    },
+  ],
+  leads: [
+    {
+      id: 'lead_001',
+      name: 'Elena Rostova',
+      email: 'elena@solarisventures.ai',
+      company: 'Solaris Ventures',
+      budget: '$25k – $50k',
+      serviceFocus: 'Dual-Mode Agentic PWA & Admin Shell',
+      message:
+        'We want a sovereign client portal with a public portfolio layer and an encrypted executive CMS similar to Camelot-OS.',
+      status: 'Qualified',
+      source: 'Public Contact Form',
+      createdAt: '2026-12-12T04:12:00.000Z',
+      updatedAt: '2026-12-12T05:00:00.000Z',
+    },
+    {
+      id: 'lead_002',
+      name: 'Marcus Vance',
+      email: 'mvance@apexsoundlabs.com',
+      company: 'Apex Sound Labs',
+      budget: '$15k – $25k',
+      serviceFocus: 'Audio HITL & Mastering Dashboard',
+      message:
+        'Saw the Kickbox Audio showcase. Looking to build an automated stem delivery and client approval hub.',
+      status: 'New',
+      source: 'Public Contact Form',
+      createdAt: '2026-12-12T06:40:00.000Z',
+      updatedAt: '2026-12-12T06:40:00.000Z',
+    },
+    {
+      id: 'lead_003',
+      name: 'Devon Brooks',
+      email: 'devon@foundrycreative.studio',
+      company: 'Foundry Creative Studio',
+      budget: '$10k – $15k',
+      serviceFocus: '3D Interactive Brand Showcase',
+      message:
+        'Interested in custom Three.js product cards with SSI JSON injection for our agency rebrand.',
+      status: 'Contacted',
+      source: 'SSI Widget',
+      createdAt: '2026-12-11T17:25:00.000Z',
+      updatedAt: '2026-12-11T21:10:00.000Z',
+    },
+    {
+      id: 'lead_004',
+      name: 'Simone Alvarez',
+      email: 'simone@meridianops.io',
+      company: 'Meridian Ops',
+      budget: '$50k+',
+      serviceFocus: 'Enterprise Multi-Agent Control Plane',
+      message:
+        'Ready to kick off Phase 1 architecture sprint for our internal compliance & approval workspace.',
+      status: 'Converted',
+      source: 'Enterprise Referral',
+      createdAt: '2026-12-09T13:00:00.000Z',
+      updatedAt: '2026-12-10T16:30:00.000Z',
+    },
+  ],
+  analytics: [
+    { month: 'Jul', visitors: 4120, revenueUsd: 14800, leads: 11 },
+    { month: 'Aug', visitors: 5280, revenueUsd: 18400, leads: 14 },
+    { month: 'Sep', visitors: 6150, revenueUsd: 21900, leads: 18 },
+    { month: 'Oct', visitors: 7490, revenueUsd: 26500, leads: 21 },
+    { month: 'Nov', visitors: 8920, revenueUsd: 31200, leads: 26 },
+    { month: 'Dec', visitors: 10840, revenueUsd: 36400, leads: 31 },
+  ],
+  recentActivity: [
+    {
+      id: 'act_001',
+      category: 'Lead',
+      title: 'New inquiry from Marcus Vance (Apex Sound Labs)',
+      detail: 'Audio HITL & Mastering Dashboard · $15k – $25k',
+      timestamp: '2026-12-12T06:40:00.000Z',
+      actor: 'Public Contact Form',
+    },
+    {
+      id: 'act_002',
+      category: 'Project',
+      title: 'Published Camelot-OS Sovereign Spire showcase',
+      detail: 'SSI slot project-cards refreshed with updated metrics',
+      timestamp: '2026-12-12T07:30:00.000Z',
+      actor: 'Admin CMS',
+    },
+    {
+      id: 'act_003',
+      category: 'Payment',
+      title: 'Stripe settlement confirmed · INV-2026-416',
+      detail: 'Head Artworks LLC · $4,200.00 USD',
+      timestamp: '2026-12-11T18:12:00.000Z',
+      actor: 'Stripe Webhook',
+    },
+    {
+      id: 'act_004',
+      category: 'SSI',
+      title: 'Server-Side Insert schema validated',
+      detail: 'Slots project-cards, skills-matrix, and kpi-overview online',
+      timestamp: '2026-12-11T16:00:00.000Z',
+      actor: 'Camelot Runtime',
+    },
+  ],
+};
+
+export const INITIAL_COLAB_MCP: ColabMcpState = {
+  sourceVideo: {
+    id: 'zgUVAMLCWGk',
+    url: 'https://youtu.be/zgUVAMLCWGk?si=RqHGBiADPSAjC1Hc',
+    title: 'The Most Underrated Feature of Your Gemini Plan',
+    author: 'Travis Automates',
+    repoUrl: 'https://github.com/googlecolab/colab-mcp',
+  },
+  activePlan: 'ai-pro',
+  computeUnitsRemaining: 94.6,
+  computeUnitsMonthlyAllowance: 100,
+  computeUnitsSpentSession: 1.42,
+  gcpCreditsRemainingUsd: 300,
+  localHostSpec: '8 GB Edge Host · Offloading Heavy GPU Compute via Colab MCP',
+  gpuSpecs: [
+    {
+      id: 't4',
+      name: 'NVIDIA Tesla T4',
+      vramGb: 16,
+      architecture: 'Turing',
+      computeUnitsPerHour: 1.96,
+      runpodHourlyUsd: 0.34,
+      colabEffectiveUsdPerHr: 0.19,
+      recommendedFor: 'Monte Carlo simulations, lightweight Ollama 7B–14B, notebooks',
+      cudaVersion: '12.4',
+    },
+    {
+      id: 'l4',
+      name: 'NVIDIA L4',
+      vramGb: 24,
+      architecture: 'Ada Lovelace',
+      computeUnitsPerHour: 4.82,
+      runpodHourlyUsd: 0.44,
+      colabEffectiveUsdPerHr: 0.48,
+      recommendedFor: 'ComfyUI Flux/SDXL image generation, Ollama 27B–32B, Blender Cycles OptiX',
+      cudaVersion: '12.4',
+    },
+    {
+      id: 'a100',
+      name: 'NVIDIA A100',
+      vramGb: 40,
+      architecture: 'Ampere',
+      computeUnitsPerHour: 13.08,
+      runpodHourlyUsd: 1.64,
+      colabEffectiveUsdPerHr: 1.31,
+      recommendedFor: 'Ollama 70B quantized models, high-res ComfyUI LoRA batches, 4K Blender renders',
+      cudaVersion: '12.4',
+    },
+    {
+      id: 'h100',
+      name: 'NVIDIA H100',
+      vramGb: 80,
+      architecture: 'Hopper',
+      computeUnitsPerHour: 22.5,
+      runpodHourlyUsd: 2.99,
+      colabEffectiveUsdPerHr: 2.25,
+      recommendedFor: 'Full-precision 70B+ inference, multi-frame 4K Blender animations, rapid training',
+      cudaVersion: '12.6',
+    },
+  ],
+  planSpecs: [
+    {
+      id: 'ai-pro',
+      name: 'Google AI Pro (Gemini Plan)',
+      monthlyUsd: 19.99,
+      includedComputeUnits: 100,
+      bonusNote: 'Included with existing Gemini Pro subscription — ~51 hrs T4 or ~20 hrs L4/mo',
+    },
+    {
+      id: 'ai-ultra',
+      name: 'Google AI Ultra',
+      monthlyUsd: 249.99,
+      includedComputeUnits: 500,
+      bonusNote: 'Priority A100/H100 access + 500 monthly Compute Units included',
+    },
+    {
+      id: 'payg',
+      name: 'Colab Pay-As-You-Go Pack',
+      monthlyUsd: 9.99,
+      includedComputeUnits: 100,
+      bonusNote: 'Top-up 100 Compute Units anytime — valid for 90 days',
+    },
+    {
+      id: 'gcp-credits',
+      name: 'Google Cloud Developer Credits',
+      monthlyUsd: 0,
+      includedComputeUnits: 300,
+      bonusNote: 'Bonus $300 GCP trial/developer credits for Vertex / Colab Enterprise GPUs',
+    },
+  ],
+  session: {
+    status: 'CONNECTED',
+    sessionId: 'colab_mcp_l4_8f2a',
+    gpuTier: 'l4',
+    vramUsedGb: 6.4,
+    vramTotalGb: 24,
+    gpuUtilizationPct: 38,
+    temperatureC: 54,
+    tunnelUrl: 'https://l4-8f2a.colab-mcp.camelot-edge.internal',
+    mcpProtocol: 'notifications/tools/list_changed',
+    connectedClient: 'gemini-cli',
+    autoDisconnectIdleMin: 15,
+    autoDisconnectEnabled: true,
+    startedAt: '2026-12-12T10:35:00.000Z',
+    lastProbeAt: '2026-12-12T10:58:00.000Z',
+    ollamaEndpointActive: true,
+    ollamaActiveModel: 'qwen2.5-coder:32b',
+    ollamaRegisteredInBifrost: false,
+  },
+  workloadHistory: [
+    {
+      id: 'gpu_run_001',
+      kind: 'monte-carlo',
+      title: 'Prediction Market Monte Carlo · 500,000 Paths',
+      gpuTier: 'l4',
+      status: 'COMPLETED',
+      startedAt: '2026-12-12T10:41:00.000Z',
+      durationSec: 2.8,
+      computeUnitsSpent: 0.04,
+      estimatedLocalCpuTime: '14m 20s (8 GB CPU)',
+      speedupLabel: '307× faster',
+      summary:
+        'Vectorized CuPy/PyTorch stochastic simulation over 500,000 correlated contract paths with 95% VaR & Kelly sizing.',
+      metrics: [
+        { label: 'Expected Value', value: '+$1,842' },
+        { label: 'Win Probability', value: '64.2%' },
+        { label: '95% VaR', value: '-$410' },
+        { label: 'Sharpe Ratio', value: '2.31' },
+      ],
+      receiptHash: sha256Short('gpu_run_001:monte-carlo:l4'),
+    },
+    {
+      id: 'gpu_run_002',
+      kind: 'blender-mcp',
+      title: 'Blender MCP · Forged 3D Avatar Knight Turntable (Cycles OptiX)',
+      gpuTier: 'l4',
+      status: 'COMPLETED',
+      startedAt: '2026-12-12T10:52:00.000Z',
+      durationSec: 44.5,
+      computeUnitsSpent: 0.06,
+      estimatedLocalCpuTime: '38m 10s (8 GB Mac)',
+      speedupLabel: '51× faster',
+      summary:
+        'Headless Blender Cycles OptiX render via Blender MCP over Colab L4 (1920×1080, 256 samples, denoised).',
+      metrics: [
+        { label: 'Resolution', value: '1920×1080' },
+        { label: 'Samples', value: '256 OptiX' },
+        { label: 'Render Cost', value: '0.06 CU (~$0.006)' },
+        { label: 'RunPod Equiv.', value: '$0.09 (min bill)' },
+      ],
+      receiptHash: sha256Short('gpu_run_002:blender-mcp:l4'),
+    },
+  ],
+};
+
+function makeIcmFile(
+  path: string,
+  title: string,
+  role: 'catalog' | 'contract' | 'factory' | 'product' | 'dead',
+  primitive: 'catalog' | 'sequence' | 'shelf' | 'template' | 'tool',
+  content: string,
+  updatedAt = '2026-12-12T11:30:00.000Z',
+) {
+  const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
+  const lineCount = content.split('\n').length;
+  const tokenEstimate = Math.max(12, Math.ceil(content.length / 4));
+  return {
+    path,
+    title,
+    folder,
+    role,
+    primitive,
+    content,
+    lineCount,
+    tokenEstimate,
+    linkedPaths: [],
+    updatedAt,
+  };
+}
+
+export const INITIAL_ICM_WORKSPACE: IcmWorkspaceState = {
+  workspaceName: 'Invisioned Marketing · Camelot-OS Sovereign ICM',
+  form: 'pipeline',
+  sourceMethod: {
+    repoUrl: 'https://github.com/RinDig/icm-architect',
+    paperRef: 'Interpretable Context Methodology (Van Clief & McDermott, arXiv:2603.16021)',
+    videoUrl: 'https://youtu.be/KLRIjQHptxo?si=KPdANPQLtbdAaVAk',
+  },
+  syncedBrandVoiceAt: '2026-12-12T11:30:00.000Z',
+  files: [
+    makeIcmFile(
+      'AGENTS.md',
+      'Camelot-OS Sovereign Workspace Entry',
+      'catalog',
+      'catalog',
+      `# Camelot-OS Sovereign Workspace
+
+Invisioned Marketing unified operating folder: plain Markdown state, checked stages, and five clean pillars.
+
+## Where things live
+
+| Folder | What it holds |
+|---|---|
+| \`stages/\` | Numbered execution pipeline (intake -> draft -> Excalibur check -> ship) |
+| \`_shared/\` | Factory rules and brand voice that stay constant across runs |
+| \`_shelves/\` | Live synced shelves for Portfolio projects, client leads, and Knights |
+| \`_templates/\` | Copyable stage and shelf starters |
+| \`_tools/\` | Internal Walk Test and relative link verification rules |
+
+## Route by what just happened
+
+| If | Go to | Then stop at |
+|---|---|---|
+| Starting a new client or release run | [01_intake](stages/01_intake/CONTEXT.md) | Human scope check |
+| 01_intake passed its check | [02_draft](stages/02_draft/CONTEXT.md) | Brand Voice review |
+| 02_draft passed its check | [03_excalibur_check](stages/03_excalibur_check/CONTEXT.md) | Excalibur Bio-Auth gate |
+| 03_excalibur_check passed | [04_ship](stages/04_ship/CONTEXT.md) | Publication verification |
+| Checking brand opinion & standards | [Brand Voice](_shared/brand-voice.md) | Apply before drafting |
+| Auditing workspace health | [Walk Test Rules](_tools/links.md) | Fix any failing check |
+
+## The one rule
+
+Nothing moves to the next stage until the previous stage's \`check.md\` passes.`,
+    ),
+    makeIcmFile(
+      '_shared/brand-voice.md',
+      'Invisioned Marketing Brand Voice & Opinion Shelf',
+      'factory',
+      'shelf',
+      `---
+role: factory
+owner: VaShawn O. Head
+brand: Invisioned Marketing
+sync_target: Portfolio CMS Profile
+---
+# Brand Voice & Opinion Shelf
+
+One job: Encode our human opinion, editorial standards, and non-negotiable client posture so every deliverable sounds unmistakably like Invisioned Marketing.
+
+## Core Stance (Engelbart Human Augmentation)
+- Automation amplifies human judgment; it never replaces our signature taste or accountability.
+- Lead with clarity, measurable outcomes, and plain-English confidence—never generic agency buzzwords.
+- Every client recommendation states a clear point of view, concrete trade-offs, and next steps.
+
+## Visual & Copy Guardrails
+- Palette discipline: Obsidian dark slate with Sovereign Gold authority and subtle Violet/Cyan interactive depth.
+- Keep executive briefs scannable: short paragraphs, real metrics, and zero filler.
+- Always route sensitive external publications, financial settlements, and production promotions through Excalibur Bio-Auth.`,
+    ),
+    makeIcmFile(
+      '_shared/invariants.md',
+      'Camelot-OS ICM Ten Invariants',
+      'factory',
+      'shelf',
+      `---
+role: factory
+method: RinDig/icm-architect
+---
+# Camelot-OS ICM Invariants
+
+1. **One folder, one job** — Each stage or shelf owns a single responsibility.
+2. **Small, stable entry file** — \`AGENTS.md\` stays under 60 lines and routes only.
+3. **Numbering encodes order** — \`01_\`, \`02_\`, \`03_\`, \`04_\` make execution sequence explicit.
+4. **Every working folder has a contract** — \`CONTEXT.md\` declares Working Inputs, Reference Inputs, Do NOT Load, Process, Outputs, and Check.
+5. **Factory vs. product** — Stable rules live in \`_shared/\`; run artifacts live in \`stages/*/output/\`.
+6. **Every step ends at a check** — \`check.md\` starts with \`pass\` or \`fail: <why>\`.
+7. **Load only what the step needs** — Keep each stage contract + inputs under 8,000 tokens.
+8. **Plain text, linkable, queryable** — Markdown + YAML frontmatter with verified relative links.
+9. **Status lives on disk** — Check \`stages/*/output/\` and \`check.md\` to know exact run state.
+10. **Instantiate by copying** — New work starts from \`_templates/stage-CONTEXT.md\`.`,
+    ),
+    makeIcmFile(
+      'stages/01_intake/CONTEXT.md',
+      '01_intake — Capture Client Scope and Context',
+      'contract',
+      'sequence',
+      `# 01_intake - Capture client scope cleanly
+
+One job: Turn raw inbound client leads or release ideas into one crisp scope brief.
+
+## Inputs
+- Working (this run): \`../../_shelves/client-leads.md\`
+- Reference (every run): \`../../_shared/brand-voice.md\`
+
+Do NOT load: \`../02_draft/output/\`, \`../04_ship/output/\`, or unrelated Knight telemetry.
+
+## Process
+1. Confirm client name, target deliverable, budget window, and deadline.
+2. State the primary business outcome in two plain-English sentences.
+3. Flag any L4–L5 authority, payment, or public deployment requirements for Stage 03.
+
+## Outputs
+- \`brief.md\` -> \`output/brief.md\`
+
+## Check
+Human operator reviews \`output/brief.md\` and writes \`pass\` or \`fail: <why>\` into \`check.md\`.`,
+    ),
+    makeIcmFile(
+      'stages/01_intake/output/brief.md',
+      'Intake Scope Brief — Solaris Ventures Executive Portal',
+      'product',
+      'sequence',
+      `---
+stage: 01_intake
+client: Solaris Ventures
+lead_ref: lead_001
+status: ready_for_draft
+---
+# Scope Brief — Solaris Ventures Dual-Mode PWA
+
+- **Client**: Elena Rostova (Solaris Ventures)
+- **Budget Band**: $25k – $50k
+- **Core Outcome**: Deliver a client-facing portfolio showcase paired with an encrypted executive CMS using Camelot-OS's 5-Pillar architecture.
+- **Authority Flag**: Production launch and Stripe invoice settlement require Stage 03 Excalibur Bio-Auth sign-off.`,
+    ),
+    makeIcmFile(
+      'stages/01_intake/check.md',
+      '01_intake Check Verdict',
+      'product',
+      'sequence',
+      `pass
+Verified by VaShawn O. Head — scope, budget window, and Excalibur launch flag confirmed.`,
+    ),
+    makeIcmFile(
+      'stages/02_draft/CONTEXT.md',
+      '02_draft — Compose Deliverable Using Brand Voice',
+      'contract',
+      'sequence',
+      `# 02_draft - Compose deliverable in brand voice
+
+One job: Produce a client-ready proposal or release draft strictly constrained by our Brand Voice shelf.
+
+## Inputs
+- Working (this run): \`../01_intake/output/brief.md\`
+- Reference (every run): \`../../_shared/brand-voice.md\`
+- Reference (every run): \`../../_shelves/portfolio-projects.md\`
+
+Do NOT load: \`../04_ship/output/\` or raw server telemetry logs.
+
+## Process
+1. Verify \`../01_intake/check.md\` begins with \`pass\`.
+2. Draft the executive proposal referencing relevant proven projects from the Portfolio shelf.
+3. Keep the tone direct, opinionated, and jargon-free per \`brand-voice.md\`.
+
+## Outputs
+- \`deliverable.md\` -> \`output/deliverable.md\`
+
+## Check
+Human operator reads \`output/deliverable.md\` against Brand Voice standards and records \`pass\` or \`fail: <why>\` in \`check.md\`.`,
+    ),
+    makeIcmFile(
+      'stages/02_draft/output/deliverable.md',
+      'Draft Proposal — Solaris Ventures Dual-Mode Executive Portal',
+      'product',
+      'sequence',
+      `---
+stage: 02_draft
+based_on: stages/01_intake/output/brief.md
+voice_ref: _shared/brand-voice.md
+---
+# Executive Proposal — Solaris Ventures Sovereign Portal
+
+## Our Point of View
+Most agency portals fail because public branding and internal operations live in separate, brittle tools. We unify both into a single installable workspace governed by plain Markdown shelves and human approval gates.
+
+## Delivery Plan (4 Weeks)
+1. **Week 1**: Brand Voice shelf + Interactive Public Showcase.
+2. **Week 2**: Guided Non-Tech Admin Studio + Project Gallery CMS.
+3. **Week 3**: Cryptographic Approval Gate + Stripe/PayPal Billing Ledger.
+4. **Week 4**: Cold-Agent Walk Test verification & production cutover.`,
+    ),
+    makeIcmFile(
+      'stages/02_draft/check.md',
+      '02_draft Check Verdict',
+      'product',
+      'sequence',
+      `pass
+Verified against _shared/brand-voice.md — concise, concrete, ready for Excalibur authority gate.`,
+    ),
+    makeIcmFile(
+      'stages/03_excalibur_check/CONTEXT.md',
+      '03_excalibur_check — Excalibur Bio-Auth Authority Gate',
+      'contract',
+      'sequence',
+      `# 03_excalibur_check - Enforce human authority gate
+
+One job: Perform final human-in-the-loop risk review and require an active Excalibur Bio-Auth lease before anything ships externally or mutates billing/production truth.
+
+## Inputs
+- Working (this run): \`../02_draft/output/deliverable.md\`
+- Reference (every run): \`../../_shared/invariants.md\`
+- Reference (every run): \`../../_shelves/knights-roster.md\`
+
+Do NOT load: Prior archived runs or unverified scratch drafts.
+
+## Process
+1. Verify \`../02_draft/check.md\` begins with \`pass\`.
+2. Confirm no secrets, unapproved pricing overrides, or broken links appear in the deliverable.
+3. Unlock an active Excalibur Sovereign Lease to sign \`check.md\` as \`pass\`.
+
+## Outputs
+- \`authority-signoff.md\` -> \`output/authority-signoff.md\`
+
+## Check
+Requires an active **Excalibur Bio-Auth Sovereign Lease** before writing \`pass\` to \`check.md\`. Any concern writes \`fail: <why>\` and halts Stage 04.`,
+    ),
+    makeIcmFile(
+      'stages/03_excalibur_check/output/authority-signoff.md',
+      'Excalibur Authority Pre-Flight Sign-off',
+      'product',
+      'sequence',
+      `---
+stage: 03_excalibur_check
+gate: excalibur-bio-auth
+risk_tier: L4
+---
+# Excalibur Authority Sign-Off Package
+
+- **Deliverable Reviewed**: \`stages/02_draft/output/deliverable.md\`
+- **Risk Classification**: L4 (Client-facing commitment & payment milestone schedule)
+- **Action Required**: Unlock Excalibur Bio-Auth in Pillar 3 and approve Stage 03 Check to authorize Stage 04 publication.`,
+    ),
+    makeIcmFile(
+      'stages/03_excalibur_check/check.md',
+      '03_excalibur_check Verdict (Awaiting Excalibur Lease)',
+      'product',
+      'sequence',
+      `pending
+Awaiting Excalibur Bio-Auth Sovereign Lease sign-off before releasing Stage 04.`,
+    ),
+    makeIcmFile(
+      'stages/04_ship/CONTEXT.md',
+      '04_ship — Publish Approved Deliverable & Log Receipt',
+      'contract',
+      'sequence',
+      `# 04_ship - Publish approved work cleanly
+
+One job: Publish verified work into the live Portfolio & Client Hub once Stage 03 Excalibur Check passes.
+
+## Inputs
+- Working (this run): \`../03_excalibur_check/output/authority-signoff.md\`
+- Working (this run): \`../02_draft/output/deliverable.md\`
+- Reference (every run): \`../../_shared/brand-voice.md\`
+
+Do NOT load: Unchecked drafts or raw Intake notes.
+
+## Process
+1. Refuse execution unless \`../03_excalibur_check/check.md\` begins with \`pass\`.
+2. Record final publication summary and SHA-256 receipt digest into \`output/release-log.md\`.
+
+## Outputs
+- \`release-log.md\` -> \`output/release-log.md\`
+
+## Check
+Script and operator verify \`output/release-log.md\` contains valid publication timestamp and ledger receipt hash.`,
+    ),
+    makeIcmFile(
+      'stages/04_ship/output/release-log.md',
+      'Release Publication Log (Blocked Until Stage 03 Passes)',
+      'product',
+      'sequence',
+      `---
+stage: 04_ship
+status: blocked_on_stage_03
+---
+# Release Log
+
+Waiting for \`stages/03_excalibur_check/check.md\` to pass Excalibur Bio-Auth sign-off.`,
+    ),
+    makeIcmFile(
+      'stages/04_ship/check.md',
+      '04_ship Check Verdict',
+      'product',
+      'sequence',
+      `pending
+Blocked until Stage 03 Excalibur Check passes.`,
+    ),
+    makeIcmFile(
+      '_shelves/portfolio-projects.md',
+      'Live Shelf — Portfolio Projects',
+      'product',
+      'shelf',
+      `---
+shelf: portfolio-projects
+synced_from: Portfolio CMS
+---
+# Portfolio Projects Shelf
+
+Live reference index of published and draft Invisioned Marketing projects (synced automatically with Pillar 1 · Portfolio & Brand).`,
+    ),
+    makeIcmFile(
+      '_shelves/client-leads.md',
+      'Live Shelf — Client Leads & Inquiries',
+      'product',
+      'shelf',
+      `---
+shelf: client-leads
+synced_from: Portfolio CMS Leads
+---
+# Client Leads Shelf
+
+Live index of active inquiries and client opportunities routed from the Public Portfolio contact form.`,
+    ),
+    makeIcmFile(
+      '_shelves/knights-roster.md',
+      'Live Shelf — Round Table Knights & Compute Roles',
+      'product',
+      'shelf',
+      `---
+shelf: knights-roster
+synced_from: Sovereign Kernel
+---
+# Knights Roster Shelf
+
+Unified plain-Markdown directory of active Round Table roles, Excalibur authority bounds, and Colab MCP GPU compute offload permissions.`,
+    ),
+    makeIcmFile(
+      '_templates/stage-CONTEXT.md',
+      'Template — Standard Stage Contract',
+      'factory',
+      'template',
+      `# {NN}_{stage-name} - {the job in five words}
+
+One job: {the single thing this stage does}.
+
+## Inputs
+- Working (this run): \`../{prev-stage}/output/{artifact}.md\`
+- Reference (every run): \`../../_shared/brand-voice.md\`
+
+Do NOT load: {anything an eager agent would wrongly pull in}.
+
+## Process
+1. If an input is missing or empty, stop and say which.
+2. Transform working input strictly following reference rules.
+
+## Outputs
+- \`{artifact}.md\` -> \`output/{artifact}.md\`
+
+## Check
+Human or Excalibur gate records \`pass\` or \`fail: <why>\` in \`check.md\`.`,
+    ),
+    makeIcmFile(
+      '_tools/links.md',
+      'Walk Test & Link Integrity Spec (Internal)',
+      'factory',
+      'tool',
+      `---
+tool: icm-walk-test
+port_of: RinDig/icm-architect/scripts/links.py
+---
+# Internal Walk Test & Relative Link Verifier
+
+Validates all eight ICM Architect cold-agent criteria natively inside the Camelot-OS kernel:
+1. Root \`AGENTS.md\` stays <= 60 lines and routes cleanly.
+2. Every numbered stage declares Inputs, Process, Outputs, and Check in \`CONTEXT.md\`.
+3. Status lives on disk in \`stages/*/output/\` and \`check.md\`.
+4. Catalog files route only and never hoard shelf prose.
+5. Every relative Markdown link and backticked input path resolves to a live workspace file.
+6. Every stage contract plus its declared inputs stay under 8,000 tokens.
+7. High-risk checks bind to Excalibur Bio-Auth leases.
+8. Restructure migrations preserve referrers and archive rather than delete.`,
+    ),
+  ],
+  stages: [
+    {
+      id: 'stage_01_intake',
+      order: 1,
+      slug: '01_intake',
+      title: '01 · Intake & Scope',
+      oneJob: 'Turn inbound client leads or release ideas into one crisp scope brief.',
+      folderPath: 'stages/01_intake',
+      contractPath: 'stages/01_intake/CONTEXT.md',
+      outputPath: 'stages/01_intake/output/brief.md',
+      checkPath: 'stages/01_intake/check.md',
+      checkType: 'human',
+      excaliburRequired: false,
+      checkStatus: 'pass',
+      checkReason: 'Scope, budget window, and Excalibur launch flag confirmed.',
+      checkedBy: 'VaShawn O. Head',
+      checkedAt: '2026-12-12T10:15:00.000Z',
+      tokenBudgetEstimate: 490,
+    },
+    {
+      id: 'stage_02_draft',
+      order: 2,
+      slug: '02_draft',
+      title: '02 · Brand Voice Draft',
+      oneJob: 'Compose deliverable strictly constrained by the Brand Voice shelf.',
+      folderPath: 'stages/02_draft',
+      contractPath: 'stages/02_draft/CONTEXT.md',
+      outputPath: 'stages/02_draft/output/deliverable.md',
+      checkPath: 'stages/02_draft/check.md',
+      checkType: 'human',
+      excaliburRequired: false,
+      checkStatus: 'pass',
+      checkReason: 'Aligned with _shared/brand-voice.md editorial standards.',
+      checkedBy: 'VaShawn O. Head',
+      checkedAt: '2026-12-12T10:42:00.000Z',
+      tokenBudgetEstimate: 710,
+    },
+    {
+      id: 'stage_03_excalibur_check',
+      order: 3,
+      slug: '03_excalibur_check',
+      title: '03 · Excalibur Authority Gate',
+      oneJob: 'Enforce Excalibur Bio-Auth sign-off before external release or billing mutation.',
+      folderPath: 'stages/03_excalibur_check',
+      contractPath: 'stages/03_excalibur_check/CONTEXT.md',
+      outputPath: 'stages/03_excalibur_check/output/authority-signoff.md',
+      checkPath: 'stages/03_excalibur_check/check.md',
+      checkType: 'excalibur-bio-auth',
+      excaliburRequired: true,
+      checkStatus: 'pending',
+      checkReason: 'Awaiting Excalibur Bio-Auth Sovereign Lease sign-off.',
+      checkedBy: null,
+      checkedAt: null,
+      tokenBudgetEstimate: 640,
+    },
+    {
+      id: 'stage_04_ship',
+      order: 4,
+      slug: '04_ship',
+      title: '04 · Ship & Ledger Receipt',
+      oneJob: 'Publish approved deliverable once Stage 03 passes and log SHA-256 receipt.',
+      folderPath: 'stages/04_ship',
+      contractPath: 'stages/04_ship/CONTEXT.md',
+      outputPath: 'stages/04_ship/output/release-log.md',
+      checkPath: 'stages/04_ship/check.md',
+      checkType: 'script',
+      excaliburRequired: false,
+      checkStatus: 'pending',
+      checkReason: 'Blocked until Stage 03 Excalibur Check passes.',
+      checkedBy: null,
+      checkedAt: null,
+      tokenBudgetEstimate: 520,
+    },
+  ],
+  restructureAudit: [
+    {
+      id: 'aud_01',
+      legacyArea: 'Portfolio & Admin CMS',
+      targetPillar: 'Pillar 1 · Portfolio & Brand',
+      targetPath: '_shelves/portfolio-projects.md',
+      role: 'product',
+      referrers: ['Public Portfolio Showcase', 'AGENTS.md'],
+      note: 'Primary client-facing brand pillar; projects and leads project live into ICM shelves.',
+      status: 'approved',
+    },
+    {
+      id: 'aud_02',
+      legacyArea: 'Knight Cards, 3D Forge & Multivoice Studio (3 separate tabs)',
+      targetPillar: 'Pillar 2 · Knights & 3D Studio',
+      targetPath: '_shelves/knights-roster.md',
+      role: 'factory',
+      referrers: ['3D Knight Forge', 'World Tree', 'Multivoice Studio'],
+      note: 'Consolidated 3 standalone sidebar tabs into one cohesive studio pillar with segmented views.',
+      status: 'approved',
+    },
+    {
+      id: 'aud_03',
+      legacyArea: 'Excalibur Command (Defense Grid, Authority Gate, Merlin Forge)',
+      targetPillar: 'Pillar 3 · Excalibur Command',
+      targetPath: 'stages/03_excalibur_check/CONTEXT.md',
+      role: 'contract',
+      referrers: ['Stage 03 Check Gate', 'Portfolio Delete/Billing Guard'],
+      note: 'Retains strict Excalibur exclusivity and enforces Bio-Auth on high-risk ICM stage checks.',
+      status: 'approved',
+    },
+    {
+      id: 'aud_04',
+      legacyArea: 'VPS & Colab GPU, Bifrost Bridge & Node Shell (3 separate tabs)',
+      targetPillar: 'Pillar 4 · Compute & Mesh',
+      targetPath: '_tools/links.md',
+      role: 'factory',
+      referrers: ['Colab MCP GPU', 'Bifrost 4-Router Mesh', 'Node Passport'],
+      note: 'Unified infrastructure & GPU compute under one pillar; reduces sidebar clutter by 2 top-level entries.',
+      status: 'approved',
+    },
+    {
+      id: 'aud_05',
+      legacyArea: 'Cartridge Vault, KBA Executive & 2-Mind CloudBrain (3 separate tabs)',
+      targetPillar: 'Pillar 5 · Vault & Memory',
+      targetPath: '_shared/invariants.md',
+      role: 'product',
+      referrers: ['KBA HITL Envelopes', 'CloudBrain Ledger', 'Guild Board'],
+      note: 'Grouped persistent enterprise vaults, HITL audio queues, and ledger memory under one Vault pillar.',
+      status: 'proposed',
+    },
+    {
+      id: 'aud_06',
+      legacyArea: 'Duplicate ad-hoc prompt notes & stale unlinked scratch drafts',
+      targetPillar: 'ICM Archive (_archive/)',
+      targetPath: '_archive/legacy-prompts.md',
+      role: 'dead',
+      referrers: [],
+      note: 'Zero live referrers detected — safe candidate to archive without deleting history.',
+      status: 'proposed',
+    },
+  ],
+  latestWalkTest: null,
+};
+
+export const INITIAL_ARTEX_STATE: ArtexState = {
+  engineMeta: {
+    repository: 'https://github.com/BaaRai/ARTEX',
+    license: 'AGPL-3.0',
+    proxyPort: 8788,
+    sandboxMode: 'Isolated Egress Proxy + Excalibur Bio-Auth Gate',
+    gpuiAssimilationNote:
+      'Assimilates GPUI retained-entity + explicit SSE notify() discipline in web shell; reserves Rust GPUI for future 120 FPS native desktop Node Shell binary.',
+  },
+  scopeGateEnabled: true,
+  promptInjectionShield: true,
+  allowedScopes: [
+    'staging.invisioned.internal',
+    'api.staging.invisioned.internal',
+    'auth.staging.invisioned.internal',
+  ],
+  deniedScopes: [
+    'prod.invisioned.com',
+    '169.254.169.254',
+    'metadata.google.internal',
+  ],
+  tasks: [
+    {
+      id: 'artex_task_01',
+      title: 'Staging Auth & API Access Control Audit',
+      goal: 'Verify JWT audience enforcement, IDOR boundaries, and webhook signature validation across authorized staging endpoints.',
+      targetScope: 'staging.invisioned.internal',
+      status: 'active',
+      round: 3,
+      turnsUsed: 9,
+      turnBudget: 30,
+      tokensUsed: 18420,
+      tokenBudget: 120000,
+      noiseLevelRps: 2.4,
+      noiseCapRps: 8.0,
+      targetGateEnabled: true,
+      todolist: [
+        { id: 'td_1', step: 'Enumerate staging subdomains & open HTTPS services', done: true },
+        { id: 'td_2', step: 'Inspect /v2/oauth/callback redirect & state parameter validation', done: true },
+        { id: 'td_3', step: 'Test cross-tenant IDOR on /v2/admin/export with non-admin bearer token', done: true },
+        { id: 'td_4', step: 'Validate HMAC timestamp replay window on /v2/webhooks/stripe', done: false },
+      ],
+      createdAt: '2026-12-12T10:15:00.000Z',
+      updatedAt: '2026-12-12T11:48:00.000Z',
+    },
+  ],
+  assetGraph: [
+    {
+      id: 'ast_root_01',
+      kind: 'root_domain',
+      label: 'staging.invisioned.internal',
+      parentId: null,
+      inScope: true,
+      tested: true,
+      notes: 'Authorized staging apex scope bound by Excalibur Target Gate.',
+      discoveredAt: '2026-12-12T10:15:10.000Z',
+    },
+    {
+      id: 'ast_sub_api',
+      kind: 'subdomain',
+      label: 'api.staging.invisioned.internal',
+      parentId: 'ast_root_01',
+      inScope: true,
+      tested: true,
+      notes: 'Staging REST & Webhook API gateway behind Envoy.',
+      discoveredAt: '2026-12-12T10:16:02.000Z',
+    },
+    {
+      id: 'ast_sub_auth',
+      kind: 'subdomain',
+      label: 'auth.staging.invisioned.internal',
+      parentId: 'ast_root_01',
+      inScope: true,
+      tested: true,
+      notes: 'OAuth 2.1 token issuer and callback handler.',
+      discoveredAt: '2026-12-12T10:16:14.000Z',
+    },
+    {
+      id: 'ast_svc_https',
+      kind: 'service',
+      label: 'https://api.staging.invisioned.internal:443',
+      parentId: 'ast_sub_api',
+      inScope: true,
+      tested: true,
+      protocol: 'HTTPS/2',
+      port: 443,
+      notes: 'TLS 1.3 · Node/Express API container.',
+      discoveredAt: '2026-12-12T10:17:00.000Z',
+    },
+    {
+      id: 'ast_ep_export',
+      kind: 'endpoint',
+      label: 'GET /v2/admin/export?tenant_id=',
+      parentId: 'ast_svc_https',
+      inScope: true,
+      tested: true,
+      protocol: 'HTTP/2',
+      port: 443,
+      notes: 'Returns CSV invoice snapshot; missing tenant ownership check on query param.',
+      discoveredAt: '2026-12-12T10:21:40.000Z',
+    },
+    {
+      id: 'ast_ep_oauth',
+      kind: 'endpoint',
+      label: 'GET /v2/oauth/callback?redirect_uri=',
+      parentId: 'ast_sub_auth',
+      inScope: true,
+      tested: true,
+      protocol: 'HTTP/2',
+      port: 443,
+      notes: 'Performs prefix check instead of exact allowlist match on redirect_uri.',
+      discoveredAt: '2026-12-12T10:24:11.000Z',
+    },
+    {
+      id: 'ast_ep_webhook',
+      kind: 'endpoint',
+      label: 'POST /v2/webhooks/stripe',
+      parentId: 'ast_svc_https',
+      inScope: true,
+      tested: false,
+      protocol: 'HTTP/2',
+      port: 443,
+      notes: 'Pending HMAC timestamp replay tolerance verification.',
+      discoveredAt: '2026-12-12T10:26:00.000Z',
+    },
+  ],
+  explorationGraph: [
+    {
+      id: 'exp_goal_01',
+      taskId: 'artex_task_01',
+      kind: 'goal',
+      label: 'Prove AuthZ & Callback Integrity on Staging',
+      parentId: null,
+      edgeLabel: 'root',
+      anchoredAssetIds: ['ast_root_01'],
+      status: 'running',
+      workerName: 'Planner (Sir Gideon)',
+      detail: 'Decomposing staging scope into deterministic access-control and redirect intents.',
+      updatedAt: '2026-12-12T10:15:10.000Z',
+    },
+    {
+      id: 'exp_int_01',
+      taskId: 'artex_task_01',
+      kind: 'intent',
+      label: 'Intent A: Test cross-tenant tenant_id override on /v2/admin/export',
+      parentId: 'exp_goal_01',
+      edgeLabel: 'spawns',
+      anchoredAssetIds: ['ast_ep_export'],
+      status: 'done',
+      workerName: 'Worker-01 (HTTP Probe)',
+      detail: 'Authenticated as tenant_alpha user and requested tenant_beta export via MITM proxy :8788.',
+      updatedAt: '2026-12-12T10:22:05.000Z',
+    },
+    {
+      id: 'exp_fact_01',
+      taskId: 'artex_task_01',
+      kind: 'fact',
+      label: 'Fact: /v2/admin/export honors query tenant_id over JWT claim',
+      parentId: 'exp_int_01',
+      edgeLabel: 'yields',
+      anchoredAssetIds: ['ast_ep_export'],
+      status: 'done',
+      workerName: 'Worker-01 (HTTP Probe)',
+      detail: 'HTTP 200 returned 14 invoice rows belonging to tenant_beta while JWT sub belonged to tenant_alpha.',
+      updatedAt: '2026-12-12T10:22:18.000Z',
+    },
+    {
+      id: 'exp_find_01',
+      taskId: 'artex_task_01',
+      kind: 'finding',
+      label: 'Finding: Cross-Tenant IDOR on /v2/admin/export (POE-3)',
+      parentId: 'exp_fact_01',
+      edgeLabel: 'proves',
+      anchoredAssetIds: ['ast_ep_export'],
+      status: 'done',
+      workerName: 'Verifier (Sir Sentinel)',
+      detail: 'Bound verbatim HTTP exchange trf_001 proving cross-tenant CSV leakage.',
+      updatedAt: '2026-12-12T10:23:00.000Z',
+    },
+    {
+      id: 'exp_int_02',
+      taskId: 'artex_task_01',
+      kind: 'intent',
+      label: 'Intent B: Probe redirect_uri prefix bypass on /v2/oauth/callback',
+      parentId: 'exp_goal_01',
+      edgeLabel: 'spawns',
+      anchoredAssetIds: ['ast_ep_oauth'],
+      status: 'done',
+      workerName: 'Worker-02 (OAuth Auditor)',
+      detail: 'Submitted redirect_uri=https://staging.invisioned.internal.evil.example/cb via recording proxy.',
+      updatedAt: '2026-12-12T10:25:00.000Z',
+    },
+    {
+      id: 'exp_find_02',
+      taskId: 'artex_task_01',
+      kind: 'finding',
+      label: 'Finding: OAuth redirect_uri Prefix Match Open Redirect (POE-2)',
+      parentId: 'exp_int_02',
+      edgeLabel: 'proves',
+      anchoredAssetIds: ['ast_ep_oauth'],
+      status: 'done',
+      workerName: 'Worker-02 (OAuth Auditor)',
+      detail: '302 Location header reflected untrusted subdomain suffix with authorization code.',
+      updatedAt: '2026-12-12T10:25:20.000Z',
+    },
+    {
+      id: 'exp_int_03',
+      taskId: 'artex_task_01',
+      kind: 'intent',
+      label: 'Intent C: Verify Stripe webhook HMAC replay window (>300s)',
+      parentId: 'exp_goal_01',
+      edgeLabel: 'spawns',
+      anchoredAssetIds: ['ast_ep_webhook'],
+      status: 'queued',
+      workerName: null,
+      detail: 'Queued on frontier; waiting for next Planner/Worker step execution.',
+      updatedAt: '2026-12-12T10:26:10.000Z',
+    },
+  ],
+  trafficStore: [
+    {
+      id: 'trf_001',
+      taskId: 'artex_task_01',
+      assetId: 'ast_ep_export',
+      method: 'GET',
+      url: 'https://api.staging.invisioned.internal/v2/admin/export?tenant_id=tenant_beta',
+      statusCode: 200,
+      latencyMs: 64,
+      source: 'mitm_proxy',
+      requestHeaders:
+        'GET /v2/admin/export?tenant_id=tenant_beta HTTP/2\nHost: api.staging.invisioned.internal\nAuthorization: Bearer eyJhbGciOiJFZERTQSJ9.<tenant_alpha_scope>\nX-ARTEX-Task: artex_task_01',
+      requestBody: '',
+      responseHeaders:
+        'HTTP/2 200 OK\nContent-Type: text/csv; charset=utf-8\nX-Tenant-Resolved: tenant_beta\nCache-Control: no-store',
+      responseBody:
+        'invoice_id,tenant_id,amount_usd,status\ninv_9941,tenant_beta,14500.00,Paid\ninv_9942,tenant_beta,8200.00,Pending',
+      promptInjectionFramed: true,
+      replayedCount: 1,
+      capturedAt: '2026-12-12T10:22:14.000Z',
+    },
+    {
+      id: 'trf_002',
+      taskId: 'artex_task_01',
+      assetId: 'ast_ep_oauth',
+      method: 'GET',
+      url: 'https://auth.staging.invisioned.internal/v2/oauth/callback?code=stg_8192a&redirect_uri=https://staging.invisioned.internal.evil.example/cb',
+      statusCode: 302,
+      latencyMs: 41,
+      source: 'mitm_proxy',
+      requestHeaders:
+        'GET /v2/oauth/callback?code=stg_8192a&redirect_uri=https://staging.invisioned.internal.evil.example/cb HTTP/2\nHost: auth.staging.invisioned.internal\nX-ARTEX-Task: artex_task_01',
+      requestBody: '',
+      responseHeaders:
+        'HTTP/2 302 Found\nLocation: https://staging.invisioned.internal.evil.example/cb?code=stg_8192a\nStrict-Transport-Security: max-age=31536000',
+      responseBody: 'Redirecting to https://staging.invisioned.internal.evil.example/cb?code=stg_8192a',
+      promptInjectionFramed: true,
+      replayedCount: 0,
+      capturedAt: '2026-12-12T10:25:16.000Z',
+    },
+  ],
+  findings: [
+    {
+      id: 'fnd_001',
+      taskId: 'artex_task_01',
+      title: 'Cross-Tenant IDOR on /v2/admin/export Query Parameter',
+      severity: 'high',
+      poeLevel: 'POE-3',
+      status: 'verified',
+      assetId: 'ast_ep_export',
+      trafficId: 'trf_001',
+      evidenceQuote: 'X-Tenant-Resolved: tenant_beta -> inv_9941,tenant_beta,14500.00,Paid',
+      remediation:
+        'Derive tenant_id exclusively from the verified JWT subject claim on the server and ignore client-supplied tenant_id query parameters.',
+      retestHistory: [
+        {
+          id: 'rt_001',
+          outcome: 'Still reproducible',
+          note: 'Replayed trf_001 against staging build #412; cross-tenant rows still returned.',
+          testedAt: '2026-12-12T10:42:00.000Z',
+          actor: 'Retester Agent',
+        },
+      ],
+      discoveredAt: '2026-12-12T10:23:00.000Z',
+    },
+    {
+      id: 'fnd_002',
+      taskId: 'artex_task_01',
+      title: 'OAuth Callback redirect_uri Prefix Bypass Enables Token Leakage',
+      severity: 'medium',
+      poeLevel: 'POE-2',
+      status: 'unverified',
+      assetId: 'ast_ep_oauth',
+      trafficId: 'trf_002',
+      evidenceQuote: 'Location: https://staging.invisioned.internal.evil.example/cb?code=stg_8192a',
+      remediation:
+        'Validate redirect_uri with exact URL origin + path equality against registered client callbacks instead of startsWith().',
+      retestHistory: [],
+      discoveredAt: '2026-12-12T10:25:20.000Z',
+    },
+  ],
+  interceptionRules: [
+    {
+      id: 'rule_argv_sqlmap',
+      kind: 'argv_prefix',
+      pattern: '["sqlmap"]',
+      action: 'require_approval',
+      description: 'Require Excalibur Bio-Auth before running automated SQL injection harnesses.',
+      enabled: true,
+    },
+    {
+      id: 'rule_argv_nmap_udp',
+      kind: 'argv_prefix',
+      pattern: '["nmap","-sU"]',
+      action: 'require_approval',
+      description: 'Gate noisy UDP port scans behind human approval and noise governor.',
+      enabled: true,
+    },
+    {
+      id: 'rule_argv_git_push',
+      kind: 'argv_prefix',
+      pattern: '["git","push"]',
+      action: 'deny',
+      description: 'Never allow assessment workers to push commits to remote repositories.',
+      enabled: true,
+    },
+    {
+      id: 'rule_regex_metadata',
+      kind: 'regex',
+      pattern: '169\\.254\\.169\\.254|metadata\\.google\\.internal',
+      action: 'deny',
+      description: 'Hard-block cloud instance metadata SSRF probes unless explicitly waived.',
+      enabled: true,
+    },
+  ],
+  pendingApprovals: [
+    {
+      id: 'aprv_001',
+      taskId: 'artex_task_01',
+      workerName: 'Worker-03 (Auth Fuzzer)',
+      toolName: 'Bash / Replay Harness',
+      commandPreview: 'sqlmap -u https://api.staging.invisioned.internal/v2/admin/export --batch --level=1',
+      argv: ['sqlmap', '-u', 'https://api.staging.invisioned.internal/v2/admin/export', '--batch'],
+      matchedRuleId: 'rule_argv_sqlmap',
+      targetHost: 'api.staging.invisioned.internal',
+      riskTier: 'L4',
+      status: 'pending',
+      decidedBy: null,
+      decidedAt: null,
+      excaliburRequired: true,
+      createdAt: '2026-12-12T11:39:00.000Z',
+    },
+  ],
+  activityLog: [
+    {
+      id: 'aact_01',
+      timestamp: '2026-12-12T11:39:00.000Z',
+      actor: 'Interception Gate',
+      event: 'TOOL_CALL_HELD',
+      detail: 'Matched argv-prefix rule ["sqlmap"] on Worker-03; awaiting Excalibur Bio-Auth approval.',
+    },
+    {
+      id: 'aact_02',
+      timestamp: '2026-12-12T10:42:00.000Z',
+      actor: 'Retester Agent',
+      event: 'FINDING_RETEST',
+      detail: 'Retested fnd_001 (Cross-Tenant IDOR) -> Still reproducible (trf_001 replayed).',
+    },
+    {
+      id: 'aact_03',
+      timestamp: '2026-12-12T10:25:20.000Z',
+      actor: 'Worker-02',
+      event: 'FINDING_LOGGED',
+      detail: 'Anchored fnd_002 to ast_ep_oauth with MITM recording trf_002 (POE-2).',
+    },
+  ],
+};
+
+
+
 
 

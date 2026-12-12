@@ -21,6 +21,7 @@ import type {
   SovereignClientSession,
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
+import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 
 interface BifrostViewProps {
   snapshot: EcosystemSnapshot;
@@ -274,6 +275,13 @@ export function BifrostView({
 
   return (
     <div className="space-y-8">
+      <WorkspaceHeaderBanner
+        compact
+        kicker="Invisioned Marketing · Bifrost Omni-Router & Realms"
+        title="Bifrost Bridge & 4-Router Inference Mesh"
+        description="Governed cross-realm discovery, envelope admission under Sir Heimdall, and live failover routing across Bifrost, 9router, bit-router, and Atlas inference."
+      />
+
       {/* Product Owners Header Split (Sir Hermes & Sir Heimdall) */}
       <section className="grid grid-cols-1 md:grid-cols-2 border border-white/10 bg-[#0d0d10] divide-y md:divide-y-0 md:divide-x divide-white/10">
         <div className="p-6 space-y-2">

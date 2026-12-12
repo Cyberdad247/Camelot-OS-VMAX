@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Check,
+  Crosshair,
   Fingerprint,
+  Flame,
   KeyRound,
   Lock,
   Mic,
   QrCode,
+  Radar,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -18,6 +22,12 @@ import type {
   SovereignClientSession,
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
+import { DefenseGridConsolePanel } from './DefenseGridConsolePanel.tsx';
+import { MerlinsForgePanel } from './MerlinsForgePanel.tsx';
+import { ArtexEnginePanel } from './ArtexEnginePanel.tsx';
+import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+
+export type ExcaliburCommandMode = 'defense_grid' | 'artex' | 'authority' | 'merlin_forge';
 
 interface ExcaliburViewProps {
   snapshot: EcosystemSnapshot;
@@ -25,6 +35,7 @@ interface ExcaliburViewProps {
   onSessionChange: (session: SovereignClientSession | null) => void;
   onSealVault: () => Promise<void>;
   onRefresh: () => Promise<void>;
+  initialMode?: ExcaliburCommandMode;
 }
 
 const DRAFT_STORAGE_KEY = 'camelot_excalibur_proposal_draft';
@@ -55,9 +66,23 @@ export function ExcaliburView({
   onSessionChange,
   onSealVault,
   onRefresh,
+  initialMode = 'defense_grid',
 }: ExcaliburViewProps) {
   const isOnline = useOnlineStatus();
+  const [commandMode, setCommandMode] = useState<ExcaliburCommandMode>(initialMode);
   const [filter, setFilter] = useState<'all' | 'pending' | 'active' | 'completed'>('all');
+
+  useEffect(() => {
+    setCommandMode(initialMode);
+  }, [initialMode]);
+
+  const pendingApprovalsCount = snapshot.missions.filter(
+    (m) => m.truthState === 'pending_approval' || m.truthState === 'proposal',
+  ).length;
+  const pendingOculusCount =
+    snapshot.merlinForge?.oculusReviews.filter((r) => r.status === 'Pending').length ?? 0;
+  const forgeAgentCount = snapshot.merlinForge?.agents.length ?? 0;
+  const artexFindingsCount = snapshot.artex?.findings.length ?? 0;
   const [title, setTitle] = useState('');
   const [intent, setIntent] = useState('');
   const [tenant, setTenant] = useState('camelot-core');
@@ -265,9 +290,124 @@ export function ExcaliburView({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Hardened Excalibur Tri-Modal Bio-Auth Step-Up Gate (excalibur-auth.manifest.yaml) */}
-      <section className="border border-white/10 bg-[#0d0d10] p-6 space-y-5">
+    <div className="space-y-6">
+      {/* Excalibur Command Center Header & Exclusive Mode Switcher */}
+      <WorkspaceHeaderBanner
+        compact
+        kicker="Invisioned Marketing · Excalibur Command Center"
+        title={
+          commandMode === 'defense_grid'
+            ? 'Excalibur Defense Grid Command'
+            : commandMode === 'artex'
+              ? 'ARTEX Autonomous Pentest & Evidence Engine'
+              : commandMode === 'authority'
+                ? 'Excalibur Authority Gate & Bio-Auth'
+                : "Merlin's Forge — Cognito Agent & Synapse Foundry"
+        }
+        description={
+          commandMode === 'defense_grid'
+            ? 'Primary Excalibur operator command deck for AEGIS pulse, Sir Sentinel audit, Sir Octavian guarded lockdown, and Sir Castor safe repair dispatch.'
+            : commandMode === 'artex'
+              ? 'Integrated BaaRai/ARTEX multi-agent security engine with linked Asset & Exploration graphs, MITM traffic proof receipts, retest loop, and Excalibur-gated interception brakes.'
+              : commandMode === 'authority'
+                ? 'Tri-modal sovereign step-up authentication, Anya manifest compilation, Sentinel capability leases, and receipted Arthurian resolution.'
+                : 'Exclusive Excalibur Command workbench integrating the Cognito agent foundry, content workflow pipeline, Synapse & Merlin DAG designer, Nexus data sources, and Oculus HITL oversight.'
+        }
+        actions={
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="tablist"
+            aria-label="Excalibur Command Center Workspaces"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandMode === 'defense_grid'}
+              onClick={() => setCommandMode('defense_grid')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                commandMode === 'defense_grid'
+                  ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#d4af37]'
+                  : 'border-white/10 bg-[#080b10]/90 text-neutral-400 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Radar className="w-3.5 h-3.5" />
+              Defense Grid
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandMode === 'artex'}
+              onClick={() => setCommandMode('artex')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                commandMode === 'artex'
+                  ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#d4af37]'
+                  : 'border-white/10 bg-[#080b10]/90 text-neutral-400 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              ARTEX Engine
+              <span className="tabular-nums opacity-80">({artexFindingsCount})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandMode === 'authority'}
+              onClick={() => setCommandMode('authority')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                commandMode === 'authority'
+                  ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#d4af37]'
+                  : 'border-white/10 bg-[#080b10]/90 text-neutral-400 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              Authority Gate
+              <span className="tabular-nums opacity-80">({pendingApprovalsCount})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandMode === 'merlin_forge'}
+              onClick={() => setCommandMode('merlin_forge')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                commandMode === 'merlin_forge'
+                  ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#d4af37]'
+                  : 'border-white/10 bg-[#080b10]/90 text-neutral-400 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Flame className="w-3.5 h-3.5" />
+              Merlin&apos;s Forge
+              <span className="tabular-nums opacity-80">
+                ({forgeAgentCount} · {pendingOculusCount} HITL)
+              </span>
+            </button>
+          </div>
+        }
+      />
+
+      {commandMode === 'defense_grid' ? (
+        <DefenseGridConsolePanel
+          snapshot={snapshot}
+          sovereignSession={sovereignSession}
+          onRefresh={onRefresh}
+          onSwitchToAuthorityGate={() => setCommandMode('authority')}
+        />
+      ) : commandMode === 'artex' ? (
+        <ArtexEnginePanel
+          snapshot={snapshot}
+          sovereignSession={sovereignSession}
+          onRefresh={onRefresh}
+          onSwitchToAuthority={() => setCommandMode('authority')}
+        />
+      ) : commandMode === 'merlin_forge' ? (
+        <MerlinsForgePanel
+          snapshot={snapshot}
+          onRefresh={onRefresh}
+          onSwitchToAuthorityGate={() => setCommandMode('authority')}
+        />
+      ) : (
+        <div className="space-y-8">
+          {/* Hardened Excalibur Tri-Modal Bio-Auth Step-Up Gate (excalibur-auth.manifest.yaml) */}
+          <section className="border border-white/10 bg-[#0d1219] p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <div className="text-xs font-mono text-[#d4af37]">
@@ -688,6 +828,8 @@ export function ExcaliburView({
           </div>
         </section>
       </div>
+        </div>
+      )}
     </div>
   );
 }

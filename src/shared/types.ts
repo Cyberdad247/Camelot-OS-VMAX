@@ -95,12 +95,20 @@ export interface KbaAudioEnvelope {
   id: string;
   tenant: string;
   clientLabel: string;
-  streamType: 'Inbound Mastering' | 'Broadcast Mix' | 'Live Session' | 'Voice Synthesis';
+  streamType:
+    | 'Inbound Mastering'
+    | 'Broadcast Mix'
+    | 'Live Session'
+    | 'Voice Synthesis'
+    | 'Voice Transcript';
   assignedKnight: string;
   envelopeDigest: string;
   verificationState: 'Simulated' | 'Pending Approval' | 'Verified' | 'Quarantined';
   durationLabel: string;
   receivedAt: string;
+  hitlStage?: 'PENDING_BENCHMARK' | 'AWAITING_EXCALIBUR' | 'APPROVED_SEALED';
+  benchmarkLufs?: string;
+  transcript?: string | null;
 }
 
 export interface MemoryNode {
@@ -214,7 +222,8 @@ export type CartridgeId =
   | 'cloudbrain-twin'
   | 'kba-executive'
   | 'digital-factory'
-  | '1vizion-rcrds';
+  | '1vizion-rcrds'
+  | `cart-skill-${string}`;
 
 export interface CartridgeMetadata {
   id: CartridgeId;
@@ -389,6 +398,839 @@ export interface InferenceRoutingState {
   recentDispatches: InferenceDispatchResult[];
 }
 
+export type VoicePersonaId = 'merlin' | 'arthur' | 'anya' | 'heimdall';
+
+export interface VoicePersonaProfile {
+  id: VoicePersonaId;
+  name: string;
+  title: string;
+  division: string;
+  voiceName: 'Fenrir' | 'Charon' | 'Kore' | 'Puck';
+  styleDirection: string;
+  tagline: string;
+  capabilities: string[];
+}
+
+export interface MerlinDagNode {
+  id: string;
+  title: string;
+  description: string;
+  assignedKnight: string;
+  riskTier: RiskTier;
+  dependsOn: string[];
+  status: 'COMPILED' | 'PROMOTED';
+  promotedMissionId: string | null;
+}
+
+export interface MerlinDagRun {
+  id: string;
+  intent: string;
+  summary: string;
+  model: string;
+  createdAt: string;
+  nodes: MerlinDagNode[];
+  receiptHash: string;
+}
+
+export interface VoiceSynthesisLog {
+  id: string;
+  mode: 'single' | 'dialogue';
+  speakers: string[];
+  model: string;
+  scriptPreview: string;
+  createdAt: string;
+  receiptHash: string;
+}
+
+export interface ContractHarnessCheck {
+  id: string;
+  name: string;
+  contractRef: string;
+  status: 'PASS' | 'FAIL';
+  durationMs: number;
+  evidence: string;
+}
+
+export interface ContractHarnessReport {
+  runId: string;
+  ranAt: string;
+  baseline: string;
+  passed: number;
+  total: number;
+  checks: ContractHarnessCheck[];
+}
+
+export interface SovereignCliEntry {
+  id: string;
+  command: string;
+  actor: string;
+  timestamp: string;
+  ok: boolean;
+  output: string;
+  receiptHash: string;
+}
+
+export interface HypervisorMetrics {
+  rssMb: number;
+  heapUsedMb: number;
+  heapTotalMb: number;
+  ramCeilingMb: number;
+  uptimeSec: number;
+  ouroborosMode: string;
+  bitnetState: string;
+  activeMicroVmSessions: number;
+}
+
+export interface KbaNanobotTask {
+  id: string;
+  tenant: string;
+  agent: string;
+  objective: string;
+  riskTier: RiskTier;
+  status: 'QUEUED' | 'VERIFIED' | 'SEALED';
+  envelopeId: string | null;
+  receiptHash: string | null;
+  updatedAt: string;
+}
+
+export type WorkspaceSectionId =
+  | 'icm'
+  | 'portfolio'
+  | 'forge'
+  | 'media'
+  | 'citadel3d'
+  | 'shell'
+  | 'worldtree'
+  | 'voice'
+  | 'excalibur'
+  | 'bifrost'
+  | 'vps'
+  | 'vault'
+  | 'kba'
+  | 'cloudbrain'
+  | 'intelligence';
+
+export type ArmorAlloyId =
+  | 'obsidian-steel'
+  | 'burnished-gold'
+  | 'titanium-slate'
+  | 'emerald-plate';
+
+export type HelmStyleId = 'sovereign' | 'sentinel' | 'archsage' | 'valkyrie';
+
+export type CoreColorId = 'luxora-gold' | 'emerald-pulse' | 'crimson-guard' | 'frost-silver';
+
+export type HardwarePresetId =
+  | 'sovereign-desktop'
+  | 's26-ultra-mobile'
+  | 'bare-metal-edge'
+  | 'kickbox-studio';
+
+export type AccentThemeId = 'obsidian-gold' | 'spire-emerald' | 'basalt-platinum';
+
+export interface AvatarKnightSpec {
+  name: string;
+  callsign: string;
+  division: KnightDivision;
+  voicePersonaId: VoicePersonaId;
+  armorAlloy: ArmorAlloyId;
+  helmStyle: HelmStyleId;
+  coreColor: CoreColorId;
+  auraIntensity: number;
+  emblemCode: string;
+}
+
+export interface NodeShellConfig {
+  profileId: string;
+  ownerName: string;
+  nodeLabel: string;
+  hardwarePreset: HardwarePresetId;
+  accentTheme: AccentThemeId;
+  enabledSections: WorkspaceSectionId[];
+  compactHud: boolean;
+  avatar: AvatarKnightSpec;
+  updatedAt: string;
+}
+
+export interface HardwarePresetDefinition {
+  id: HardwarePresetId;
+  name: string;
+  targetHardware: string;
+  ramBudgetMb: number;
+  compactHud: boolean;
+  summary: string;
+  recommendedSections: WorkspaceSectionId[];
+}
+
+export interface SignedNodePassport {
+  schemaVersion: 'node-passport/1';
+  passportId: string;
+  issuedAt: string;
+  authorityEpoch: number;
+  targetHardwareHint: string;
+  shellConfig: NodeShellConfig;
+  payloadHash: string;
+  signerPublicKey: string;
+  signature: string;
+  qrSvg: string;
+  deepLinkPath: string;
+  claimedDevices: string[];
+}
+
+export interface HardwareScanReport {
+  scanId: string;
+  scannedAt: string;
+  deviceLabel: string;
+  client: {
+    cpuCores: number;
+    deviceMemoryGb: number | null;
+    platform: string;
+    viewportClass: 'Desktop' | 'Tablet' | 'Mobile';
+    pwaStandalone: boolean;
+    online: boolean;
+    webglRenderer: string;
+    softwareWebgl: boolean;
+  };
+  server: {
+    hubName: string;
+    rssMb: number;
+    ramCeilingMb: number;
+    ouroborosMode: string;
+    harnessPassed: number;
+    harnessTotal: number;
+    connectedNodes: number;
+  };
+  recommendedPreset: HardwarePresetId;
+  receiptHash: string;
+}
+
+export type CognitoAgentRole =
+  | 'Strategos'
+  | 'Lexica'
+  | 'Visio'
+  | 'Optimus'
+  | 'Connecta'
+  | 'Crawler'
+  | 'Fixer'
+  | 'Insight'
+  | 'Converse'
+  | 'Sentinel'
+  | 'NexusLink';
+
+export interface ForgeAgentRecord {
+  id: string;
+  name: string;
+  role: CognitoAgentRole;
+  description: string;
+  status: 'Active' | 'Draft' | 'Inactive';
+  model: string;
+  autonomyLevel: 'Supervised' | 'Bounded' | 'Autonomous-HITL';
+  hitlReviewPoints: string[];
+  systemPrompt: string;
+  temperature: number;
+  maxTokens: number;
+  createdAt: string;
+  lastTestedAt: string | null;
+  lastTestSummary: string | null;
+}
+
+export interface ForgeContentItem {
+  id: string;
+  title: string;
+  contentType: 'Blog Post' | 'Email' | 'Social Post' | 'Campaign Brief';
+  status: 'Draft' | 'Review' | 'Approved' | 'Rejected';
+  assignedAgent: CognitoAgentRole;
+  brief: string;
+  body: string;
+  updatedAt: string;
+  receiptHash: string | null;
+}
+
+export interface ForgeSynapseNode {
+  id: string;
+  kind: 'agent' | 'symbolect';
+  label: string;
+  subtitle: string;
+  x: number;
+  y: number;
+}
+
+export interface ForgeSynapseEdge {
+  id: string;
+  from: string;
+  to: string;
+  condition?: string;
+}
+
+export interface ForgeDataSource {
+  id: string;
+  name: string;
+  provider: string;
+  accountId: string;
+  status: 'Connected' | 'Disconnected';
+  lastSyncedAt: string | null;
+  recordsSynced: number;
+}
+
+export interface ForgeOculusReview {
+  id: string;
+  title: string;
+  agentRole: CognitoAgentRole;
+  priority: 'High' | 'Medium' | 'Low';
+  summary: string;
+  draftExcerpt: string;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Escalated';
+  createdAt: string;
+  promotedMissionId: string | null;
+  receiptHash: string | null;
+}
+
+export interface MerlinForgeState {
+  globalAutonomy: 'Supervised' | 'Bounded' | 'Autonomous-HITL';
+  agents: ForgeAgentRecord[];
+  contentItems: ForgeContentItem[];
+  synapseNodes: ForgeSynapseNode[];
+  synapseEdges: ForgeSynapseEdge[];
+  dataSources: ForgeDataSource[];
+  oculusReviews: ForgeOculusReview[];
+}
+
+export type PortfolioProjectStatus = 'Active' | 'Draft' | 'Archived';
+
+export interface PortfolioProject {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  description: string;
+  imageUrl: string;
+  galleryImages: string[];
+  tags: string[];
+  status: PortfolioProjectStatus;
+  client: string;
+  metrics: string;
+  liveUrl: string;
+  featured: boolean;
+  updatedAt: string;
+}
+
+export interface PortfolioSkill {
+  id: string;
+  name: string;
+  category: 'Architecture' | 'Frontend & 3D' | 'AI & Governance' | 'Design & Brand';
+  proficiency: number;
+  detail: string;
+}
+
+export interface PortfolioExperience {
+  id: string;
+  period: string;
+  role: string;
+  organization: string;
+  location: string;
+  summary: string;
+  highlights: string[];
+}
+
+export interface PortfolioEducation {
+  id: string;
+  period: string;
+  degree: string;
+  institution: string;
+  detail: string;
+}
+
+export interface PortfolioCertification {
+  id: string;
+  year: string;
+  title: string;
+  issuer: string;
+  credentialId: string;
+}
+
+export interface PortfolioJourneyMilestone {
+  id: string;
+  year: string;
+  label: string;
+  caption: string;
+}
+
+export interface PortfolioSocialLink {
+  id: string;
+  platform: 'LinkedIn' | 'GitHub' | 'X / Twitter' | 'Instagram' | 'Dribbble' | 'YouTube' | 'Website';
+  handle: string;
+  url: string;
+  visible: boolean;
+}
+
+export type PortfolioPaymentProvider = 'Stripe' | 'PayPal';
+export type PortfolioPaymentStatus = 'Success' | 'Pending' | 'Failed';
+
+export interface PortfolioPayment {
+  id: string;
+  invoiceCode: string;
+  clientName: string;
+  clientEmail: string;
+  projectTitle: string;
+  provider: PortfolioPaymentProvider;
+  amountUsd: number;
+  status: PortfolioPaymentStatus;
+  createdAt: string;
+  settledAt: string | null;
+  receiptHash: string | null;
+}
+
+export type PortfolioLeadStatus = 'New' | 'Qualified' | 'Contacted' | 'Converted';
+
+export interface PortfolioLead {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  budget: string;
+  serviceFocus: string;
+  message: string;
+  status: PortfolioLeadStatus;
+  source: 'Public Contact Form' | 'Enterprise Referral' | 'SSI Widget';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PortfolioAnalyticsPoint {
+  month: string;
+  visitors: number;
+  revenueUsd: number;
+  leads: number;
+}
+
+export interface PortfolioActivityItem {
+  id: string;
+  category: 'Project' | 'Payment' | 'Lead' | 'SSI' | 'Profile';
+  title: string;
+  detail: string;
+  timestamp: string;
+  actor: string;
+}
+
+export type HeroVisualMode = 'crystal-cube' | 'sovereign-knight';
+
+export interface PortfolioProfile {
+  brandName: string;
+  architectName: string;
+  roleTitle: string;
+  tagline: string;
+  storyHeadline: string;
+  bio: string;
+  location: string;
+  availabilityLabel: string;
+  contactEmail: string;
+  contactPhone: string;
+  portraitUrl: string;
+  heroVisualMode: HeroVisualMode;
+  metrics: Array<{ label: string; value: string; note: string }>;
+  journeyMilestones: PortfolioJourneyMilestone[];
+}
+
+export interface PortfolioCmsState {
+  profile: PortfolioProfile;
+  categories: string[];
+  skills: PortfolioSkill[];
+  experience: PortfolioExperience[];
+  education: PortfolioEducation[];
+  certifications: PortfolioCertification[];
+  socialLinks: PortfolioSocialLink[];
+  projects: PortfolioProject[];
+  payments: PortfolioPayment[];
+  leads: PortfolioLead[];
+  analytics: PortfolioAnalyticsPoint[];
+  recentActivity: PortfolioActivityItem[];
+}
+
+export type ColabGpuTierId = 't4' | 'l4' | 'a100' | 'h100';
+export type ColabPlanTierId = 'ai-pro' | 'ai-ultra' | 'payg' | 'gcp-credits';
+export type ColabAgentClientId =
+  | 'gemini-cli'
+  | 'antigravity'
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'windsurf'
+  | 'camelot-harness';
+export type ColabWorkloadKind = 'monte-carlo' | 'ollama' | 'comfyui' | 'blender-mcp';
+
+export interface ColabGpuSpec {
+  id: ColabGpuTierId;
+  name: string;
+  vramGb: number;
+  architecture: string;
+  computeUnitsPerHour: number;
+  runpodHourlyUsd: number;
+  colabEffectiveUsdPerHr: number;
+  recommendedFor: string;
+  cudaVersion: string;
+}
+
+export interface ColabPlanSpec {
+  id: ColabPlanTierId;
+  name: string;
+  monthlyUsd: number;
+  includedComputeUnits: number;
+  bonusNote: string;
+}
+
+export interface ColabSessionState {
+  status: 'CONNECTED' | 'IDLE_PAUSED' | 'DISCONNECTED';
+  sessionId: string;
+  gpuTier: ColabGpuTierId;
+  vramUsedGb: number;
+  vramTotalGb: number;
+  gpuUtilizationPct: number;
+  temperatureC: number;
+  tunnelUrl: string;
+  mcpProtocol: 'notifications/tools/list_changed';
+  connectedClient: ColabAgentClientId;
+  autoDisconnectIdleMin: number;
+  autoDisconnectEnabled: boolean;
+  startedAt: string;
+  lastProbeAt: string;
+  ollamaEndpointActive: boolean;
+  ollamaActiveModel: string | null;
+  ollamaRegisteredInBifrost: boolean;
+}
+
+export interface ColabWorkloadRun {
+  id: string;
+  kind: ColabWorkloadKind;
+  title: string;
+  gpuTier: ColabGpuTierId;
+  status: 'COMPLETED' | 'RUNNING';
+  startedAt: string;
+  durationSec: number;
+  computeUnitsSpent: number;
+  estimatedLocalCpuTime: string;
+  speedupLabel: string;
+  summary: string;
+  metrics: Array<{ label: string; value: string }>;
+  receiptHash: string | null;
+}
+
+export interface ColabMcpState {
+  sourceVideo: {
+    id: string;
+    url: string;
+    title: string;
+    author: string;
+    repoUrl: string;
+  };
+  activePlan: ColabPlanTierId;
+  computeUnitsRemaining: number;
+  computeUnitsMonthlyAllowance: number;
+  computeUnitsSpentSession: number;
+  gcpCreditsRemainingUsd: number;
+  localHostSpec: string;
+  gpuSpecs: ColabGpuSpec[];
+  planSpecs: ColabPlanSpec[];
+  session: ColabSessionState;
+  workloadHistory: ColabWorkloadRun[];
+}
+
+export type IcmRole = 'catalog' | 'contract' | 'factory' | 'product' | 'dead';
+export type IcmPrimitive = 'catalog' | 'sequence' | 'shelf' | 'template' | 'tool';
+export type IcmFormId =
+  | 'pipeline'
+  | 'record-library'
+  | 'knowledge-bundle'
+  | 'context-map'
+  | 'system-map';
+export type IcmCheckStatus = 'pending' | 'pass' | 'fail';
+export type IcmCheckType = 'human' | 'excalibur-bio-auth' | 'script';
+
+export interface IcmFileNode {
+  path: string;
+  title: string;
+  folder: string;
+  role: IcmRole;
+  primitive: IcmPrimitive;
+  content: string;
+  lineCount: number;
+  tokenEstimate: number;
+  linkedPaths: string[];
+  updatedAt: string;
+}
+
+export interface IcmStageRecord {
+  id: string;
+  order: number;
+  slug: string;
+  title: string;
+  oneJob: string;
+  folderPath: string;
+  contractPath: string;
+  outputPath: string;
+  checkPath: string;
+  checkType: IcmCheckType;
+  excaliburRequired: boolean;
+  checkStatus: IcmCheckStatus;
+  checkReason: string;
+  checkedBy: string | null;
+  checkedAt: string | null;
+  tokenBudgetEstimate: number;
+}
+
+export interface IcmRestructureItem {
+  id: string;
+  legacyArea: string;
+  targetPillar: string;
+  targetPath: string;
+  role: IcmRole;
+  referrers: string[];
+  note: string;
+  status: 'proposed' | 'approved' | 'archived';
+}
+
+export interface IcmWalkTestCheck {
+  id: string;
+  invariantNumber: number;
+  name: string;
+  status: 'pass' | 'fail' | 'warn';
+  detail: string;
+  targetPath: string | null;
+}
+
+export interface IcmWalkTestReport {
+  runId: string;
+  ranAt: string;
+  passed: number;
+  total: number;
+  allPassed: boolean;
+  brokenLinks: Array<{ sourcePath: string; targetRef: string }>;
+  maxStageTokens: number;
+  checks: IcmWalkTestCheck[];
+  graphNodes: Array<{ id: string; label: string; primitive: IcmPrimitive; role: IcmRole }>;
+  graphEdges: Array<{ from: string; to: string }>;
+}
+
+export interface IcmWorkspaceState {
+  workspaceName: string;
+  form: IcmFormId;
+  sourceMethod: {
+    repoUrl: string;
+    paperRef: string;
+    videoUrl: string;
+  };
+  files: IcmFileNode[];
+  stages: IcmStageRecord[];
+  restructureAudit: IcmRestructureItem[];
+  latestWalkTest: IcmWalkTestReport | null;
+  syncedBrandVoiceAt: string;
+}
+
+export type ArtexAssetKind = 'root_domain' | 'subdomain' | 'service' | 'endpoint';
+export type ArtexExplorationKind = 'goal' | 'intent' | 'fact' | 'finding';
+export type ArtexSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type ArtexPoeLevel = 'POE-0' | 'POE-1' | 'POE-2' | 'POE-3';
+export type ArtexFindingStatus = 'unverified' | 'verified' | 'retesting' | 'fixed' | 'false_positive';
+export type ArtexRetestOutcome = 'Still reproducible' | 'Fixed' | 'Cannot confirm';
+export type ArtexRuleKind = 'argv_prefix' | 'regex' | 'string';
+export type ArtexDecisionBy = 'human' | 'rule' | 'model' | 'system' | 'turbo';
+
+export interface ArtexAssetNode {
+  id: string;
+  kind: ArtexAssetKind;
+  label: string;
+  parentId: string | null;
+  inScope: boolean;
+  tested: boolean;
+  protocol?: string;
+  port?: number;
+  notes: string;
+  discoveredAt: string;
+}
+
+export interface ArtexExplorationNode {
+  id: string;
+  taskId: string;
+  kind: ArtexExplorationKind;
+  label: string;
+  parentId: string | null;
+  edgeLabel: 'spawns' | 'yields' | 'derived_from' | 'proves' | 'root';
+  anchoredAssetIds: string[];
+  status: 'queued' | 'running' | 'done' | 'blocked';
+  workerName: string | null;
+  detail: string;
+  updatedAt: string;
+}
+
+export interface ArtexTrafficExchange {
+  id: string;
+  taskId: string;
+  assetId: string;
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'OPTIONS';
+  url: string;
+  statusCode: number;
+  latencyMs: number;
+  source: 'mitm_proxy' | 'browser_extension' | 'worker_replay';
+  requestHeaders: string;
+  requestBody: string;
+  responseHeaders: string;
+  responseBody: string;
+  promptInjectionFramed: boolean;
+  replayedCount: number;
+  capturedAt: string;
+}
+
+export interface ArtexFinding {
+  id: string;
+  taskId: string;
+  title: string;
+  severity: ArtexSeverity;
+  poeLevel: ArtexPoeLevel;
+  status: ArtexFindingStatus;
+  assetId: string;
+  trafficId: string;
+  evidenceQuote: string;
+  remediation: string;
+  retestHistory: Array<{
+    id: string;
+    outcome: ArtexRetestOutcome;
+    note: string;
+    testedAt: string;
+    actor: string;
+  }>;
+  discoveredAt: string;
+}
+
+export interface ArtexInterceptionRule {
+  id: string;
+  kind: ArtexRuleKind;
+  pattern: string;
+  action: 'require_approval' | 'deny' | 'allow';
+  description: string;
+  enabled: boolean;
+}
+
+export interface ArtexInterceptionApproval {
+  id: string;
+  taskId: string;
+  workerName: string;
+  toolName: string;
+  commandPreview: string;
+  argv: string[];
+  matchedRuleId: string | null;
+  targetHost: string;
+  riskTier: RiskTier;
+  status: 'pending' | 'approved' | 'denied';
+  decidedBy: ArtexDecisionBy | null;
+  decidedAt: string | null;
+  excaliburRequired: boolean;
+  createdAt: string;
+}
+
+export interface ArtexTask {
+  id: string;
+  title: string;
+  goal: string;
+  targetScope: string;
+  status: 'active' | 'paused' | 'proven' | 'halted';
+  round: number;
+  turnsUsed: number;
+  turnBudget: number;
+  tokensUsed: number;
+  tokenBudget: number;
+  noiseLevelRps: number;
+  noiseCapRps: number;
+  targetGateEnabled: boolean;
+  todolist: Array<{ id: string; step: string; done: boolean }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArtexState {
+  engineMeta: {
+    repository: string;
+    license: string;
+    proxyPort: number;
+    sandboxMode: string;
+    gpuiAssimilationNote: string;
+  };
+  scopeGateEnabled: boolean;
+  promptInjectionShield: boolean;
+  allowedScopes: string[];
+  deniedScopes: string[];
+  tasks: ArtexTask[];
+  assetGraph: ArtexAssetNode[];
+  explorationGraph: ArtexExplorationNode[];
+  trafficStore: ArtexTrafficExchange[];
+  findings: ArtexFinding[];
+  interceptionRules: ArtexInterceptionRule[];
+  pendingApprovals: ArtexInterceptionApproval[];
+  activityLog: Array<{
+    id: string;
+    timestamp: string;
+    actor: string;
+    event: string;
+    detail: string;
+  }>;
+}
+
+export interface FindSkillsSkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  tags: string[];
+  source?: string;
+  authType?: string;
+  qualityScore?: number | null;
+  qualityTier?: string | null;
+  safetyScore?: number | null;
+  safetyLabel?: string | null;
+  stars?: number | null;
+  url?: string | null;
+  author?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface FindSkillsSkillDetail extends FindSkillsSkillSummary {
+  skillMd: string | null;
+  hasSkillMd: boolean;
+  freshnessDays: number | null;
+  promptInjectionFlags: string[];
+  promptInjectionFramed: boolean;
+}
+
+export interface FindSkillsStats {
+  totalSkills: number;
+  lastUpdated: string | null;
+  categories: Record<string, number>;
+  sources: Record<string, number>;
+  fetchedAt: string;
+  upstreamOnline: boolean;
+}
+
+export interface FindSkillsPromotedRecord {
+  id: string;
+  skillId: string;
+  skillName: string;
+  category: string;
+  safetyLabel: string;
+  target: 'cartridge' | 'icm_shelf';
+  targetRef: string;
+  promotedBy: string;
+  promotedAt: string;
+}
+
+export interface FindSkillsState {
+  repository: string;
+  apiBase: string;
+  apiKeyConfigured: boolean;
+  defaultMinSafety: number;
+  cacheTtlSeconds: number;
+  cachedEntries: number;
+  stats: FindSkillsStats | null;
+  promoted: FindSkillsPromotedRecord[];
+}
+
 export interface EcosystemSnapshot {
   sequence: number;
   hub: {
@@ -411,6 +1253,21 @@ export interface EcosystemSnapshot {
   realms: BifrostRealm[];
   routes: BifrostRoute[];
   inferenceRouting: InferenceRoutingState;
+  voicePersonas: VoicePersonaProfile[];
+  voiceLogs: VoiceSynthesisLog[];
+  merlinDags: MerlinDagRun[];
+  merlinForge: MerlinForgeState;
+  portfolioCms: PortfolioCmsState;
+  colabMcp: ColabMcpState;
+  icmWorkspace: IcmWorkspaceState;
+  artex: ArtexState;
+  findSkills: FindSkillsState;
+  harnessReport: ContractHarnessReport | null;
+  cliHistory: SovereignCliEntry[];
+  hypervisor: HypervisorMetrics;
+  nodeShell: NodeShellConfig;
+  nodePassports: SignedNodePassport[];
+  latestHardwareScan: HardwareScanReport | null;
   nodes: NodeRecord[];
   cartridges: CartridgeMetadata[];
   guildContracts: GuildContract[];
@@ -418,6 +1275,7 @@ export interface EcosystemSnapshot {
   vpsAspects: VpsHubAspect[];
   integrationCrystal: IntegrationCrystalEntry[];
   kbaEnvelopes: KbaAudioEnvelope[];
+  kbaNanobots: KbaNanobotTask[];
   memories: MemoryNode[];
   notebooks: NotebookEntry[];
   ledger: ReceiptLedgerEntry[];

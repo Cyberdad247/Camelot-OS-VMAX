@@ -6,6 +6,7 @@ import {
   Cpu,
   Layers,
   Lock,
+  Search,
   ShieldCheck,
   Unlock,
 } from 'lucide-react';
@@ -14,15 +15,16 @@ import type {
   EcosystemSnapshot,
   GuildContract,
   SovereignClientSession,
+  WorkspaceSectionId,
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
-
-type WorkspaceView = 'worldtree' | 'excalibur' | 'bifrost' | 'kba' | 'cloudbrain' | 'vault';
+import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import { FindSkillsDiscoveryPanel } from './FindSkillsDiscoveryPanel.tsx';
 
 interface CartridgeVaultViewProps {
   snapshot: EcosystemSnapshot;
   sovereignSession: SovereignClientSession | null;
-  onNavigate: (view: WorkspaceView) => void;
+  onNavigate: (view: WorkspaceSectionId) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -33,7 +35,7 @@ export function CartridgeVaultView({
   onRefresh,
 }: CartridgeVaultViewProps) {
   const isOnline = useOnlineStatus();
-  const [tab, setTab] = useState<'cartridges' | 'guild'>('cartridges');
+  const [tab, setTab] = useState<'cartridges' | 'guild' | 'discovery'>('cartridges');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
 
@@ -95,6 +97,13 @@ export function CartridgeVaultView({
 
   return (
     <div className="space-y-8">
+      <WorkspaceHeaderBanner
+        compact
+        kicker="Invisioned Marketing · Cartridge Vault & Guild Board"
+        title="Sovereign Cartridge Host & Guild Contracts"
+        description="Mount isolated enterprise cartridges within the 4 GB RAM ceiling and seal governed guild service contracts behind Excalibur Bio-Auth."
+      />
+
       {/* Unified Cartridge Host & Enterprise KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 border border-white/10 bg-[#0d0d10] divide-y lg:divide-y-0 lg:divide-x divide-white/10">
         <div className="p-5">
@@ -157,7 +166,7 @@ export function CartridgeVaultView({
           <button
             type="button"
             onClick={() => setTab('guild')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'guild'
                 ? 'bg-[#d4af37] text-[#050505] font-semibold'
                 : 'text-neutral-400 hover:text-white'
@@ -165,6 +174,18 @@ export function CartridgeVaultView({
           >
             <Award className="w-3.5 h-3.5" />
             Sovereign Guild Contracts
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('discovery')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'discovery'
+                ? 'bg-[#d4af37] text-[#050505] font-semibold'
+                : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            Skill Discovery (FindSkills)
           </button>
         </div>
 
@@ -352,6 +373,17 @@ export function CartridgeVaultView({
             );
           })}
         </section>
+      )}
+
+      {/* TAB 3: HARDENED FINDSKILLS DISCOVERY & EXCALIBUR-GATED INTAKE */}
+      {tab === 'discovery' && (
+        <FindSkillsDiscoveryPanel
+          snapshot={snapshot}
+          sovereignSession={sovereignSession}
+          onRefresh={onRefresh}
+          onNavigate={onNavigate}
+          onJumpToCartridges={() => setTab('cartridges')}
+        />
       )}
     </div>
   );
