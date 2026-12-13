@@ -46,6 +46,7 @@ const SECTION_META: Array<{
   { id: 'empire', label: 'Tailscale Empire Cartridge', group: 'Local OS Node · Bifrost Bridge · Edge' },
   { id: 'knights', label: 'Knight Carousel Cartridge', group: 'Avatar Knight Creation & Selection' },
   { id: 'watchtower', label: 'Defense Watchtower Cartridge', group: 'Tailscale ACL · Sweeps · Lockdown', locked: true },
+  { id: 'drive', label: 'Google Drive Cartridge', group: 'Google Drive Explorer · Upload · ICM Sync' },
   { id: 'portfolio', label: 'Portfolio & Admin CMS', group: 'Public Showcase · Payments · SSI' },
   { id: 'forge', label: '3D Knight Forge', group: 'Avatar Knight & Spatial Orbit' },
   { id: 'media', label: 'Creative & Worlds', group: 'Editable Layers · Video · Lyria · Genie 4' },
@@ -81,6 +82,7 @@ const LOCAL_HARDWARE_PRESETS: HardwarePresetDefinition[] = [
       'empire',
       'knights',
       'watchtower',
+      'drive',
       'portfolio',
       'forge',
       'media',
@@ -104,8 +106,8 @@ const LOCAL_HARDWARE_PRESETS: HardwarePresetDefinition[] = [
     ramBudgetMb: 2048,
     compactHud: true,
     summary:
-      'Thumb-focused ICM File Hub, Tailscale Empire selector, Defense Watchtower, Knight Carousel, Voice Citadel, and Bifrost field dispatch.',
-    recommendedSections: ['icm', 'empire', 'watchtower', 'knights', 'portfolio', 'forge', 'shell', 'excalibur', 'voice', 'bifrost', 'worldtree'],
+      'Thumb-focused ICM File Hub, Tailscale Empire selector, Defense Watchtower, Knight Carousel, Google Drive, Voice Citadel, and Bifrost field dispatch.',
+    recommendedSections: ['icm', 'empire', 'watchtower', 'knights', 'drive', 'portfolio', 'forge', 'shell', 'excalibur', 'voice', 'bifrost', 'worldtree'],
   },
   {
     id: 'bare-metal-edge',

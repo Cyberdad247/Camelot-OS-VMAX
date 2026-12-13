@@ -7,6 +7,7 @@ import {
   FileText,
   FolderOpen,
   GitMerge,
+  HardDrive,
   Layers,
   Lock,
   Play,
@@ -35,6 +36,7 @@ interface IcmWorkspaceHubViewProps {
   onRefresh: () => Promise<void>;
   onNavigateToExcalibur: () => void;
   onOpenPortfolio: () => void;
+  onOpenDrive?: () => void;
 }
 
 type IcmTab = 'explorer' | 'sequence' | 'architect' | 'walktest';
@@ -87,6 +89,7 @@ export function IcmWorkspaceHubView({
   onRefresh,
   onNavigateToExcalibur,
   onOpenPortfolio,
+  onOpenDrive,
 }: IcmWorkspaceHubViewProps) {
   const icm = snapshot.icmWorkspace;
   const [activeTab, setActiveTab] = useState<IcmTab>('explorer');
@@ -424,6 +427,16 @@ export function IcmWorkspaceHubView({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenDrive && (
+              <button
+                type="button"
+                onClick={onOpenDrive}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-cyan-200 bg-[#0d1824] hover:bg-[#132336] border border-cyan-500/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <HardDrive className="w-3.5 h-3.5 text-cyan-300" />
+                Google Drive Sync
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportShareBundle}

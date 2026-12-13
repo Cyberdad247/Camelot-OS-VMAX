@@ -17,24 +17,26 @@
   --bg-surface: #111116;
   --bg-surface-hover: #1a1a22;
 
-  /* Fused Accents: Sovereign Gold + Neon Purple & Cyan */
+  /* Fused Accents: Sovereign Burnished Gold + Aether Cyan */
   --gold: #d4af37;
+  --gold-soft: rgba(212, 175, 55, 0.22);
   --emerald: #10b981;
-  --accent-primary: #8b5cf6;
-  --accent-secondary: #06b6d4;
-  --accent-gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
-  --spire-gradient: linear-gradient(135deg, #d4af37 0%, #8b5cf6 52%, #06b6d4 100%);
+  --accent-primary: #d4af37;
+  --accent-secondary: #22d3ee;
+  --accent-gradient: linear-gradient(135deg, #d4af37 0%, #22d3ee 100%);
+  --spire-gradient: linear-gradient(135deg, #d4af37 0%, #f59e0b 48%, #22d3ee 100%);
 
   /* Typography */
-  --text-primary: #ffffff;
-  --text-secondary: #a1a1aa;
-  --text-tertiary: #52525b;
+  --text-primary: #f8fafc;
+  --text-secondary: #9ca3af;
+  --text-tertiary: #64748b;
 
   /* Borders & Glassmorphism */
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-highlight: rgba(139, 92, 246, 0.35);
-  --glass-bg: rgba(17, 17, 22, 0.72);
-  --glass-blur: blur(12px);
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-highlight: rgba(212, 175, 55, 0.42);
+  --border-cyan: rgba(34, 211, 238, 0.34);
+  --glass-bg: rgba(11, 16, 23, 0.84);
+  --glass-blur: blur(10px);
 }
 
 body {
@@ -55,14 +57,43 @@ body {
 
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-color);
 }
 
 .glow-border {
   border: 1px solid var(--border-highlight);
-  box-shadow: 0 0 18px rgba(139, 92, 246, 0.16);
+  box-shadow: 0 0 22px rgba(212, 175, 55, 0.14);
+}
+
+/* Arthurian Medieval-Meets-Cyberpunk Heraldic Chamfer & Filigree */
+.camelot-chamfer {
+  clip-path: polygon(
+    12px 0%,
+    calc(100% - 12px) 0%,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0% calc(100% - 12px),
+    0% 12px
+  );
+}
+
+.camelot-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(34, 211, 238, 0.03) 0px,
+    rgba(34, 211, 238, 0.03) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+.camelot-heraldic-grid {
+  background-image:
+    linear-gradient(rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 
 @keyframes page-fade-enter {
@@ -95,57 +126,281 @@ body {
   animation: tab-fade-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* Tailscale Local Empire — 2D Mesh + 3D CSS Card Perspective & Animations */
+/* Cinematic Title Intro & Biometric Seal Animations */
+@keyframes ken-burns-citadel {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.07) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bio-ring-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bio-ring-spin-rev {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes bio-scan-beam {
+  0% {
+    transform: translateY(-48px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+
+.citadel-ken-burns {
+  animation: ken-burns-citadel 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.bio-ring-cw {
+  animation: bio-ring-spin 18s linear infinite;
+}
+
+.bio-ring-ccw {
+  animation: bio-ring-spin-rev 12s linear infinite;
+}
+
+.bio-scan-line {
+  animation: bio-scan-beam 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Avatar Knight Sanctum — 2D Card Flip + Gyroscope 3D Tilt + 3 Style Themes */
+.knight-flip-scene {
+  perspective: 1250px;
+}
+
+.knight-gyro-tilt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(var(--card-rx, var(--gyro-rx, 0deg)))
+    rotateY(var(--card-ry, var(--gyro-ry, 0deg)))
+    translateZ(var(--card-tz, var(--gyro-tz, 0px)))
+    scale(var(--card-sc, 1));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+[data-gyro-source='hardware'] .knight-gyro-tilt:not([data-hover-tilt='true']),
+[data-gyro-source='pointer'] .knight-gyro-tilt:not([data-hover-tilt='true']) {
+  transition: none;
+}
+
+.knight-gyro-tilt[data-hover-tilt='true'] {
+  transition: transform 70ms linear;
+}
+
+.knight-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 540ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.knight-flip-inner[data-flipped='true'] {
+  transform: rotateY(180deg);
+}
+
+.knight-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.knight-flip-back {
+  transform: rotateY(180deg);
+}
+
+.knight-gyro-glare {
+  pointer-events: none;
+  background:
+    radial-gradient(
+      260px circle at var(--card-gx, var(--gyro-glare-x, 50%)) var(--card-gy, var(--gyro-glare-y, 35%)),
+      rgba(255, 255, 255, 0.22),
+      rgba(34, 211, 238, 0.14) 28%,
+      rgba(212, 175, 55, 0.11) 52%,
+      transparent 74%
+    ),
+    linear-gradient(
+      125deg,
+      transparent 20%,
+      rgba(212, 175, 55, 0.08) 46%,
+      rgba(34, 211, 238, 0.1) 54%,
+      transparent 78%
+    );
+  opacity: var(--card-go, var(--gyro-glare-o, 0));
+  mix-blend-mode: screen;
+  transition: opacity 160ms ease;
+}
+
+.knight-portrait-parallax {
+  transform:
+    translate3d(
+      var(--card-px, var(--gyro-px, 0px)),
+      var(--card-py, var(--gyro-py, 0px)),
+      0
+    )
+    scale(1.06);
+  will-change: transform;
+}
+
+.knight-depth-float {
+  transform: translateZ(16px);
+}
+
+.knight-frame-realistic {
+  border-color: rgba(212, 175, 55, 0.34);
+  background: linear-gradient(180deg, #101318 0%, #090b10 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.knight-frame-hyper {
+  border-color: rgba(34, 211, 238, 0.42);
+  background: linear-gradient(165deg, #0b1420 0%, #070b12 65%, #12151f 100%);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(34, 211, 238, 0.22);
+}
+
+.knight-frame-anime {
+  border-color: rgba(245, 158, 11, 0.52);
+  background: linear-gradient(155deg, #15121d 0%, #090c14 60%, #0c1726 100%);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(56, 189, 248, 0.16);
+}
+
+/* Tailscale Local Empire — 2D Mesh + 3D CSS Card Perspective, Hover Tilt & Subtle Pulse Animations */
 .empire-card-stage {
   perspective: 1100px;
 }
 
 .empire-card-3d {
   transform-style: preserve-3d;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px));
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px)) scale(var(--sc, 1));
   transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms ease,
-    box-shadow 260ms ease,
-    background-color 220ms ease;
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    box-shadow 280ms ease,
+    background-color 240ms ease;
   will-change: transform;
+}
+
+.empire-card-3d:hover {
+  --tz: 12px;
+  --sc: 1.014;
 }
 
 .empire-card-3d[data-tilting='true'] {
   transition:
-    transform 80ms linear,
+    transform 75ms linear,
     border-color 220ms ease,
-    box-shadow 220ms ease;
+    box-shadow 240ms ease;
 }
 
 .empire-card-3d[data-selected='true']:not([data-tilting='true']) {
-  animation: empire-card-float 4.8s ease-in-out infinite;
+  animation:
+    empire-card-float 5.2s ease-in-out infinite,
+    empire-card-pulse 3.6s ease-in-out infinite;
+}
+
+.empire-card-3d[data-selected='false']:not([data-tilting='true']) {
+  animation: empire-card-idle-pulse 4.6s ease-in-out infinite;
 }
 
 .empire-z-mid {
-  transform: translateZ(16px);
+  transform: translateZ(14px);
 }
 
 .empire-z-top {
-  transform: translateZ(28px);
+  transform: translateZ(26px);
 }
 
 .empire-card-sheen {
   background: radial-gradient(
-    260px circle at var(--gx, 50%) var(--gy, 35%),
+    280px circle at var(--gx, 50%) var(--gy, 35%),
     var(--card-sheen, rgba(212, 175, 55, 0.16)),
     transparent 65%
   );
   transition: opacity 220ms ease;
 }
 
+.empire-beacon-ring {
+  animation: empire-beacon-ripple 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @keyframes empire-card-float {
   0%,
   100% {
-    transform: rotateX(0deg) rotateY(0deg) translateY(0px) translateZ(10px);
+    transform: rotateX(0deg) rotateY(0deg) translateY(0px) translateZ(10px) scale(1);
   }
   50% {
-    transform: rotateX(1.2deg) rotateY(-1deg) translateY(-4px) translateZ(14px);
+    transform: rotateX(1deg) rotateY(-0.8deg) translateY(-3px) translateZ(14px) scale(1.004);
+  }
+}
+
+@keyframes empire-card-pulse {
+  0%,
+  100% {
+    box-shadow: 0 14px 34px var(--card-glow, rgba(212, 175, 55, 0.14));
+  }
+  50% {
+    box-shadow: 0 20px 46px var(--card-glow-strong, rgba(212, 175, 55, 0.24));
+  }
+}
+
+@keyframes empire-card-idle-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 10px 26px var(--card-glow-soft, rgba(255, 255, 255, 0.04));
+  }
+}
+
+@keyframes empire-beacon-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
   }
 }
 

@@ -1,16 +1,25 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import tls from 'node:tls';
 import type { Express, Request, Response } from 'express';
+import { ai, formatGeminiError, hasGeminiKey, ttsAi } from './geminiClients.ts';
 import type {
   ArmorAlloyId,
   CartridgeId,
   CoreColorId,
+  EmpireDiagnosticCheck,
   EmpireHypervisorMode,
+  EmpireNodeDiagnosticSweep,
   EmpireNodeEndpoint,
   EmpireTenantDirectoryItem,
   EmpireTenantKnightCard,
   EmpireTenantProfile,
   EmpireTenantSession,
   HelmStyleId,
+  KnightOmniVoiceConfig,
+  KnightOrderName,
+  KnightVisualStyle,
+  OmniVoiceEngineChoice,
   VoicePersonaId,
   WatchtowerAlert,
 } from '../shared/types.ts';
@@ -35,6 +44,7 @@ const ALLOWED_PILLAR_CARTRIDGES = new Set<CartridgeId>([
   'pillar-empire',
   'pillar-knight-carousel',
   'pillar-watchtower',
+  'pillar-google-drive',
   'pillar-portfolio',
   'pillar-knights',
   'pillar-excalibur',
@@ -190,19 +200,20 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         id: 's26',
         role: 'edge-command',
         roleTag: 'EDGE COMMAND',
-        tierLabel: 'Mobile Command Center',
+        tierLabel: 'Mobile Command Center · v2',
         name: 'S26',
         tailscaleIp: '100.64.10.26',
-        fqdn: 's26.arch-sovereign.ts.net',
-        routeMode: '5G / Wi-Fi · Tailscale Edge',
+        fqdn: 'camelot-host.tailcd0c29.ts.net',
+        endpointUrl: 'https://camelot-host.tailcd0c29.ts.net:3010/v2/',
+        routeMode: 'Tailscale HTTPS · :3010/v2/',
         hardware: 'Galaxy S26 Ultra · Standalone PWA Edge',
         hypervisorMode: 'docker-cgroup',
         status: 'ONLINE',
         latencyMs: 23,
         loadPct: 9,
-        localPort: 3001,
+        localPort: 3010,
         summary:
-          'Pocket Edge Command Center tethered via Bifrost to Cybertronia for Voice Citadel dispatch, Excalibur Bio-Auth, and Watchtower alerts.',
+          'Pocket Edge Command Center wired directly to https://camelot-host.tailcd0c29.ts.net:3010/v2/ over Tailscale HTTPS for Voice Citadel dispatch, Excalibur Bio-Auth, and Watchtower alerts.',
         accentHex: '#10b981',
         primaryAction: { label: 'Open Voice Citadel', view: 'voice' },
         secondaryAction: { label: 'Node Passport', view: 'shell' },
@@ -213,6 +224,7 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-empire',
       'pillar-knight-carousel',
       'pillar-watchtower',
+      'pillar-google-drive',
       'pillar-knights',
       'pillar-vault',
       'pillar-compute',
@@ -232,6 +244,25 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         role: 'Sovereign Orchestrator',
         voicePersonaId: 'arthur',
         accentHex: '#d4af37',
+        romanRank: 'I',
+        order: 'Order I: Architects',
+        layer: 'L6 Governance',
+        engineBinding: 'EXCALIBUR',
+        toolBoundary: 'guarded_write',
+        memoryPolicy: 'ledger_only',
+        primeDirective: 'Authorize immutable effect manifests and seal final completion receipts across Cybertronia.',
+        voiceConfig: {
+          speakerId: 'arthur_sovereign',
+          preferredEngine: 'gemini_tts',
+          voiceName: 'Charon',
+          lane: 2,
+          mood: 'sovereign',
+          pitch: 0.88,
+          rate: 0.94,
+          hitlRequired: false,
+          stylePrompt: 'Regal, measured baritone sovereign command cadence with unhurried authority.',
+          signatureQuote: 'Model selects. Camelot resolves, authorizes, and seals the ledger.',
+        },
       },
       {
         id: 'knight-merlin-02',
@@ -244,18 +275,25 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         role: 'NotebookLM & Forge Architect',
         voicePersonaId: 'merlin',
         accentHex: '#38bdf8',
-      },
-      {
-        id: 'knight-heimdall-03',
-        name: 'Sir Heimdall',
-        callsign: 'WATCHTOWER-03',
-        archetype: 'GOTHIC_OBSIDIAN',
-        alloy: 'titanium-slate',
-        helm: 'sentinel',
-        coreColor: 'emerald-pulse',
-        role: 'Bifrost & Watchtower Sentinel',
-        voicePersonaId: 'heimdall',
-        accentHex: '#10b981',
+        romanRank: 'II',
+        order: 'Order I: Architects',
+        layer: 'L3 Neural',
+        engineBinding: 'VIDENEPTUS',
+        toolBoundary: 'read_only',
+        memoryPolicy: 'read_write',
+        primeDirective: 'Synthesize strategic execution DAGs and reconcile Open-Notebooks with NotebookLM evidence.',
+        voiceConfig: {
+          speakerId: 'merlin_architect',
+          preferredEngine: 'browser_local',
+          voiceName: 'Fenrir',
+          lane: 1,
+          mood: 'arcane',
+          pitch: 0.84,
+          rate: 0.92,
+          hitlRequired: false,
+          stylePrompt: 'Calm architectural explainer, deliberate and layered with sharp structural clarity.',
+          signatureQuote: 'Every blueprint begins as intent; discipline turns it into architecture.',
+        },
       },
       {
         id: 'knight-anya-04',
@@ -265,9 +303,90 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         alloy: 'emerald-plate',
         helm: 'valkyrie',
         coreColor: 'crimson-guard',
-        role: 'S26 Edge Voice Commander',
+        role: 'Sovereign Compiler & Edge Lead',
         voicePersonaId: 'anya',
-        accentHex: '#f43f5e',
+        accentHex: '#22d3ee',
+        romanRank: 'III',
+        order: 'Order II: Compilers',
+        layer: 'L7 Ingress',
+        engineBinding: 'APEE / OMNIVOICE',
+        toolBoundary: 'execution',
+        memoryPolicy: 'read_write',
+        primeDirective: 'Compile human voice and text intent into typed manifests routed to the S26 Edge command node.',
+        voiceConfig: {
+          speakerId: 'anya_host',
+          preferredEngine: 'gemini_tts',
+          voiceName: 'Kore',
+          lane: 2,
+          mood: 'warm',
+          pitch: 1.04,
+          rate: 1.02,
+          hitlRequired: false,
+          stylePrompt: 'Fast, warm, articulate operator voice with crisp command framing.',
+          signatureQuote: 'Bifrost channels are locked. Give the word and S26 executes.',
+        },
+      },
+      {
+        id: 'knight-gideon-05',
+        name: 'Sir Gideon',
+        callsign: 'CRUCIBLE-05',
+        archetype: 'GOTHIC_OBSIDIAN',
+        alloy: 'obsidian-steel',
+        helm: 'sentinel',
+        coreColor: 'crimson-guard',
+        role: 'QA Crucible & Shatterpoint Auditor',
+        voicePersonaId: 'heimdall',
+        accentHex: '#f59e0b',
+        romanRank: 'IV',
+        order: 'Order III: Builders',
+        layer: 'L6 Verification',
+        engineBinding: 'CRUCIBLE / VERITAS',
+        toolBoundary: 'read_only',
+        memoryPolicy: 'ledger_only',
+        primeDirective: 'Stress-test every cartridge boundary and reject unverified claims before release.',
+        voiceConfig: {
+          speakerId: 'gideon_auditor',
+          preferredEngine: 'browser_local',
+          voiceName: 'Puck',
+          lane: 1,
+          mood: 'tactical',
+          pitch: 0.9,
+          rate: 1.0,
+          hitlRequired: false,
+          stylePrompt: 'Direct, skeptical QA auditor with sharp tactical cadence.',
+          signatureQuote: 'Trust nothing unverified. Show me the receipt or rebuild the forge.',
+        },
+      },
+      {
+        id: 'knight-veritas-06',
+        name: 'Lady Veritas',
+        callsign: 'VERITAS-06',
+        archetype: 'GOTHIC_OBSIDIAN',
+        alloy: 'titanium-slate',
+        helm: 'sentinel',
+        coreColor: 'emerald-pulse',
+        role: 'Truth Auditor & Provenance Warden',
+        voicePersonaId: 'heimdall',
+        accentHex: '#10b981',
+        romanRank: 'V',
+        order: 'Order IV: Foragers',
+        layer: 'L5 Evidence',
+        engineBinding: 'VERITAS / UKG',
+        toolBoundary: 'research',
+        memoryPolicy: 'read_write',
+        primeDirective: 'Audit citations, verify Tailscale Watchtower policies, and guard the Knowledge Vault.',
+        voiceConfig: {
+          speakerId: 'veritas_auditor',
+          preferredEngine: 'browser_local',
+          voiceName: 'Zephyr',
+          lane: 1,
+          mood: 'sentinel',
+          pitch: 0.98,
+          rate: 0.96,
+          hitlRequired: false,
+          stylePrompt: 'Clear, evidence-focused sentinel with calm precision.',
+          signatureQuote: 'Every claim carries a hash, a source, and a witness.',
+        },
       },
     ],
     activeKnightId: 'knight-arthur-01',
@@ -392,6 +511,7 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-empire',
       'pillar-knight-carousel',
       'pillar-watchtower',
+      'pillar-google-drive',
       'pillar-vault',
       'pillar-compute',
       'pillar-excalibur',
@@ -536,6 +656,7 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-empire',
       'pillar-knight-carousel',
       'pillar-watchtower',
+      'pillar-google-drive',
       'pillar-knights',
       'pillar-vault',
       'pillar-excalibur',
@@ -930,6 +1051,34 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
       ? req.body.voicePersonaId
       : 'arthur';
 
+    const validOrders = new Set<KnightOrderName>([
+      'Order I: Architects',
+      'Order II: Compilers',
+      'Order III: Builders',
+      'Order IV: Foragers',
+    ]);
+    const order: KnightOrderName = validOrders.has(req.body?.order)
+      ? req.body.order
+      : 'Order III: Builders';
+    const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+    const romanRank = romanNumerals[tenant.knights.length % romanNumerals.length] ?? 'VII';
+    const primeDirective = sanitizeText(
+      req.body?.primeDirective,
+      `Execute tenant-scoped ${role.toLowerCase()} workflows inside ${tenant.tailnetDomain}.`,
+      180,
+    );
+    const validVoiceNames = new Set(['Charon', 'Fenrir', 'Zephyr', 'Kore', 'Puck']);
+    const voiceName = validVoiceNames.has(req.body?.voiceName) ? req.body.voiceName : 'Charon';
+    const forgedPortraitUrl =
+      typeof req.body?.portraitDataUrl === 'string' &&
+      req.body.portraitDataUrl.startsWith('data:image/')
+        ? req.body.portraitDataUrl
+        : undefined;
+    const portraitStyle: KnightVisualStyle =
+      req.body?.portraitStyle === 'hyper-realistic' || req.body?.portraitStyle === 'anime'
+        ? req.body.portraitStyle
+        : 'realistic';
+
     const forged: EmpireTenantKnightCard = {
       id: `knight-${tenant.slug}-${crypto.randomBytes(3).toString('hex')}`,
       name,
@@ -941,6 +1090,30 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
       role,
       voicePersonaId,
       accentHex: CORE_COLOR_HEX[coreColor],
+      romanRank,
+      order,
+      layer: sanitizeText(req.body?.layer, 'L2 Kinetic', 28),
+      engineBinding: sanitizeText(req.body?.engineBinding, 'FORGE / OMNIVOICE', 32),
+      toolBoundary: 'guarded_write',
+      memoryPolicy: 'read_write',
+      primeDirective,
+      portraits: forgedPortraitUrl ? { [portraitStyle]: forgedPortraitUrl } : undefined,
+      voiceConfig: {
+        speakerId: `${sanitizeSlug(name, 'knight')}_voice`,
+        preferredEngine: 'browser_local',
+        voiceName,
+        lane: 1,
+        mood: 'sovereign',
+        pitch: 0.92,
+        rate: 0.96,
+        hitlRequired: false,
+        stylePrompt: `${role} operating inside Camelot-OS with calm, decisive cadence.`,
+        signatureQuote: sanitizeText(
+          req.body?.signatureQuote,
+          `${name} online. Ready for sovereign orders on ${tenant.tailnetDomain}.`,
+          180,
+        ),
+      },
     };
 
     tenant.knights = [forged, ...tenant.knights].slice(0, 12);
@@ -953,10 +1126,299 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
       path: '/api/empire/tenants/knights',
       riskTier: 'L1',
       summary: `Forged Avatar Knight "${forged.name}" (${forged.callsign}) in ${tenant.name} carousel.`,
-      payload: { tenantId: tenant.tenantId, knightId: forged.id, alloy, helm, coreColor },
+      payload: { tenantId: tenant.tenantId, knightId: forged.id, alloy, helm, coreColor, order },
     });
 
     res.status(201).json({ knight: forged, tenant });
+  });
+
+  // Update a Knight's OmniVoice configuration or style portrait inside the authenticated tenant
+  app.patch('/api/empire/tenants/knights/:knightId', (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    if (!sess) {
+      res.status(401).json({ error: 'Authenticated Bifrost Empire session required.' });
+      return;
+    }
+    const tenant = sess.tenant;
+    const knightId = sanitizeText(req.params.knightId, '', 64);
+    const knight = tenant.knights.find((k) => k.id === knightId);
+    if (!knight) {
+      res.status(404).json({ error: 'Knight not found inside this tenant empire.' });
+      return;
+    }
+
+    const validEngines = new Set<OmniVoiceEngineChoice>([
+      'browser_local',
+      'gemini_tts',
+      'kokoro_onnx',
+      'hitl_premium',
+    ]);
+    const validVoiceNames = new Set<KnightOmniVoiceConfig['voiceName']>([
+      'Charon',
+      'Fenrir',
+      'Zephyr',
+      'Kore',
+      'Puck',
+    ]);
+    const validMoods = new Set<KnightOmniVoiceConfig['mood']>([
+      'sovereign',
+      'tactical',
+      'arcane',
+      'sentinel',
+      'warm',
+    ]);
+
+    if (req.body?.voiceConfig && typeof req.body.voiceConfig === 'object') {
+      const incoming = req.body.voiceConfig as Partial<KnightOmniVoiceConfig>;
+      const base: KnightOmniVoiceConfig = knight.voiceConfig ?? {
+        speakerId: `${knight.id}_voice`,
+        preferredEngine: 'browser_local',
+        voiceName: 'Charon',
+        lane: 1,
+        mood: 'sovereign',
+        pitch: 0.9,
+        rate: 0.95,
+        hitlRequired: false,
+        stylePrompt: 'Clear sovereign command cadence.',
+        signatureQuote: `${knight.name} standing by.`,
+      };
+      const nextEngine =
+        incoming.preferredEngine && validEngines.has(incoming.preferredEngine)
+          ? incoming.preferredEngine
+          : base.preferredEngine;
+      const nextLane: 0 | 1 | 2 | 3 =
+        nextEngine === 'hitl_premium'
+          ? 3
+          : nextEngine === 'gemini_tts'
+            ? 2
+            : 1;
+      knight.voiceConfig = {
+        ...base,
+        preferredEngine: nextEngine,
+        voiceName:
+          incoming.voiceName && validVoiceNames.has(incoming.voiceName)
+            ? incoming.voiceName
+            : base.voiceName,
+        lane: nextLane,
+        mood: incoming.mood && validMoods.has(incoming.mood) ? incoming.mood : base.mood,
+        pitch:
+          typeof incoming.pitch === 'number'
+            ? Math.min(1.5, Math.max(0.5, Number(incoming.pitch.toFixed(2))))
+            : base.pitch,
+        rate:
+          typeof incoming.rate === 'number'
+            ? Math.min(1.5, Math.max(0.6, Number(incoming.rate.toFixed(2))))
+            : base.rate,
+        hitlRequired:
+          typeof incoming.hitlRequired === 'boolean' ? incoming.hitlRequired : nextLane === 3,
+        stylePrompt: sanitizeText(incoming.stylePrompt, base.stylePrompt, 200),
+        signatureQuote: sanitizeText(incoming.signatureQuote, base.signatureQuote, 220),
+      };
+    }
+
+    if (
+      req.body?.portraitStyle &&
+      typeof req.body?.portraitDataUrl === 'string' &&
+      req.body.portraitDataUrl.startsWith('data:image/')
+    ) {
+      const style: KnightVisualStyle =
+        req.body.portraitStyle === 'hyper-realistic' || req.body.portraitStyle === 'anime'
+          ? req.body.portraitStyle
+          : 'realistic';
+      knight.portraits = {
+        ...(knight.portraits ?? {}),
+        [style]: req.body.portraitDataUrl,
+      };
+    }
+
+    deps.appendReceipt({
+      action: 'KNIGHT_PROFILE_UPDATED',
+      actor: `${sess.operatorHandle} (${tenant.tailnetDomain})`,
+      method: 'PATCH',
+      path: `/api/empire/tenants/knights/${knight.id}`,
+      riskTier: 'L1',
+      summary: `Updated profile / OmniVoice configuration for ${knight.name}.`,
+      payload: { tenantId: tenant.tenantId, knightId: knight.id },
+    });
+
+    res.json({ knight, tenant });
+  });
+
+  // Lane-0 in-memory cache for OmniVoice Router TTS syntheses
+  const omniAudioCache = new Map<string, { audioBase64: string; mimeType: string }>();
+
+  // OmniVoice Router Gemini Neural TTS endpoint (gemini-3.8-flash-lite-tts on v1beta)
+  app.post('/api/empire/tenants/knights/omni-speak', async (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    if (!sess) {
+      res.status(401).json({ error: 'Authenticated Bifrost Empire session required.' });
+      return;
+    }
+    const text = sanitizeText(req.body?.text, '', 360);
+    if (!text) {
+      res.status(400).json({ error: 'Voice text is required.' });
+      return;
+    }
+    const validVoiceNames = new Set(['Charon', 'Fenrir', 'Zephyr', 'Kore', 'Puck']);
+    const voiceName = validVoiceNames.has(req.body?.voiceName) ? req.body.voiceName : 'Charon';
+    const style = sanitizeText(req.body?.style, 'Clear sovereign Arthurian command voice', 160);
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${voiceName}|${style}|${text}`)
+      .digest('hex')
+      .slice(0, 24);
+
+    const cached = omniAudioCache.get(cacheKey);
+    if (cached) {
+      res.json({
+        audioBase64: cached.audioBase64,
+        mimeType: cached.mimeType,
+        cacheHit: true,
+        lane: 0,
+        engine: 'cache_hit',
+        model: 'gemini-3.8-flash-lite-tts',
+      });
+      return;
+    }
+
+    if (!hasGeminiKey()) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured. Switch to Local Browser TTS (Lane 1) or set GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    try {
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text,
+                speechMetadata: {
+                  style,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      });
+
+      const part = response.candidates?.[0]?.content?.parts?.[0];
+      const audioBase64 = part?.inlineData?.data;
+      if (!audioBase64) {
+        res.status(502).json({ error: 'OmniVoice TTS returned no audio payload.' });
+        return;
+      }
+      const mimeType = part?.inlineData?.mimeType || 'audio/wav';
+
+      if (omniAudioCache.size > 32) {
+        const firstKey = omniAudioCache.keys().next().value;
+        if (firstKey) omniAudioCache.delete(firstKey);
+      }
+      omniAudioCache.set(cacheKey, { audioBase64, mimeType });
+
+      res.json({
+        audioBase64,
+        mimeType,
+        cacheHit: false,
+        lane: 2,
+        engine: 'gemini_tts',
+        model: 'gemini-3.8-flash-lite-tts',
+      });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'OmniVoice Neural TTS');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Live AI Knight Portrait Forge across Realistic, Hyper-Realistic, and Anime styles
+  app.post('/api/empire/tenants/knights/forge-portrait', async (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    if (!sess) {
+      res.status(401).json({ error: 'Authenticated Bifrost Empire session required.' });
+      return;
+    }
+    if (!hasGeminiKey()) {
+      res.status(503).json({
+        error: 'Live AI Portrait Forge requires GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const knightName = sanitizeText(req.body?.name, 'Sovereign Knight', 48);
+    const role = sanitizeText(req.body?.role, 'Round Table Commander', 64);
+    const alloy = sanitizeText(req.body?.alloy, 'obsidian-steel', 32);
+    const style: KnightVisualStyle =
+      req.body?.style === 'hyper-realistic' || req.body?.style === 'anime'
+        ? req.body.style
+        : 'realistic';
+
+    const stylePrompt =
+      style === 'anime'
+        ? `High-contrast theatrical cel-shaded cyber-chivalric anime character illustration of Arthurian knight "${knightName}" (${role}) in ${alloy} armor with burnished gold trim and glowing cyan tactical visor crest, dramatic dark cathedral cyber-grid backdrop, sharp ink linework, no text.`
+        : style === 'hyper-realistic'
+          ? `Hyper-realistic 8K Unreal-grade studio portrait of cybernetic Arthurian knight "${knightName}" (${role}) wearing sculpted ${alloy} Damascus plate armor with intricate burnished gold filigree and luminous cyan holographic collar telemetry, volumetric rim lighting, deep obsidian citadel background, no text.`
+          : `Realistic documentary chiaroscuro cinematic portrait of Arthurian knight "${knightName}" (${role}) in weathered hand-forged ${alloy} plate armor with subtle burnished gold geometric engravings and faint cyan optical visor reflection, warm forge rim light against dark medieval stone hall, 35mm film grain, no text.`;
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.1-flash-lite-image',
+        contents: {
+          parts: [{ text: stylePrompt }],
+        },
+        config: {
+          imageConfig: {
+            aspectRatio: '3:4',
+          },
+        },
+      });
+
+      let imageDataUrl: string | null = null;
+      for (const part of response.candidates?.[0]?.content?.parts ?? []) {
+        if ((part as { thought?: boolean }).thought) continue;
+        if (part.inlineData?.data) {
+          const mime = part.inlineData.mimeType || 'image/png';
+          imageDataUrl = `data:${mime};base64,${part.inlineData.data}`;
+          break;
+        }
+      }
+
+      if (!imageDataUrl) {
+        res.status(502).json({ error: 'Portrait Forge returned no image payload.' });
+        return;
+      }
+
+      deps.appendReceipt({
+        action: 'KNIGHT_PORTRAIT_FORGED',
+        actor: `${sess.operatorHandle} (${sess.tenant.tailnetDomain})`,
+        method: 'POST',
+        path: '/api/empire/tenants/knights/forge-portrait',
+        riskTier: 'L1',
+        summary: `Forged ${style} AI portrait for ${knightName}.`,
+        payload: { knightName, style, model: 'gemini-3.1-flash-lite-image' },
+      });
+
+      res.json({
+        imageDataUrl,
+        style,
+        model: 'gemini-3.1-flash-lite-image',
+      });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'Knight Portrait Forge');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
   });
 
   // Switch authenticated tenant's local NotebookLM / Open-Notebooks CloudBrain mode
@@ -1040,5 +1502,279 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
     });
 
     res.json({ tenant });
+  });
+
+  // Live diagnostic sweep on a registered tenant node (strictly scoped to node's configured Tailscale endpoint — zero arbitrary SSRF)
+  app.post('/api/empire/tenants/nodes/:nodeId/diagnostics', async (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    if (!sess) {
+      res.status(401).json({ error: 'Authenticated Bifrost Empire session required.' });
+      return;
+    }
+
+    const tenant = sess.tenant;
+    const nodeId = sanitizeText(req.params.nodeId, '', 64);
+    const node = tenant.nodes.find((n) => n.id === nodeId);
+    if (!node) {
+      res.status(404).json({ error: `Node "${nodeId}" not found in tenant "${tenant.name}".` });
+      return;
+    }
+
+    const ranAt = new Date().toISOString();
+    const sweepId = `swp_${crypto.randomBytes(4).toString('hex')}`;
+    const checks: EmpireDiagnosticCheck[] = [];
+
+    let host = node.fqdn;
+    let port = node.localPort;
+    const endpointUrl = node.endpointUrl ?? null;
+
+    if (endpointUrl) {
+      try {
+        const parsed = new URL(endpointUrl);
+        host = parsed.hostname;
+        port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+      } catch {
+        // Keep node fqdn/port fallback
+      }
+    }
+
+    // 1. DNS Resolution Check
+    let resolvedIp: string | null = null;
+    let dnsLatencyMs: number | null = null;
+    const dnsStart = performance.now();
+    try {
+      const lookup = await Promise.race([
+        dns.lookup(host, { family: 4 }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('DNS lookup timed out (2500ms)')), 2500),
+        ),
+      ]);
+      dnsLatencyMs = Math.max(1, Math.round(performance.now() - dnsStart));
+      resolvedIp = lookup.address;
+      const isTailnetCgnat = resolvedIp.startsWith('100.');
+      checks.push({
+        id: 'dns',
+        label: 'MagicDNS / Host Resolution',
+        plane: 'server',
+        status: 'PASS',
+        latencyMs: dnsLatencyMs,
+        detail: `${host} -> ${resolvedIp}${isTailnetCgnat ? ' (Tailscale CGNAT 100.64/10)' : ''}`,
+      });
+    } catch (err) {
+      dnsLatencyMs = Math.max(1, Math.round(performance.now() - dnsStart));
+      const msg = err instanceof Error ? err.message : 'DNS lookup failed';
+      checks.push({
+        id: 'dns',
+        label: 'MagicDNS / Host Resolution',
+        plane: 'server',
+        status: 'WARN',
+        latencyMs: dnsLatencyMs,
+        detail: `Cloud hub could not resolve ${host} (${msg}). Private Tailnet DNS resolves directly from your browser when connected to Tailscale.`,
+      });
+    }
+
+    // 2. TCP + TLS Handshake Check
+    let tcpTlsLatencyMs: number | null = null;
+    let tlsProtocol: string | null = null;
+    let tlsCertSubject: string | null = null;
+
+    if (resolvedIp && endpointUrl?.startsWith('https://')) {
+      const tlsStart = performance.now();
+      const tlsResult = await new Promise<{
+        ok: boolean;
+        latencyMs: number;
+        protocol?: string;
+        subject?: string;
+        error?: string;
+      }>((resolve) => {
+        let settled = false;
+        const finish = (payload: {
+          ok: boolean;
+          latencyMs: number;
+          protocol?: string;
+          subject?: string;
+          error?: string;
+        }) => {
+          if (settled) return;
+          settled = true;
+          resolve(payload);
+        };
+
+        const socket = tls.connect(
+          {
+            host: resolvedIp!,
+            port,
+            servername: host,
+            timeout: 2500,
+          },
+          () => {
+            const latencyMs = Math.max(1, Math.round(performance.now() - tlsStart));
+            const proto = socket.getProtocol() || 'TLS';
+            const cert = socket.getPeerCertificate();
+            const subjectCn =
+              typeof cert?.subject?.CN === 'string' ? cert.subject.CN : host;
+            socket.end();
+            finish({ ok: true, latencyMs, protocol: proto, subject: subjectCn });
+          },
+        );
+
+        socket.setTimeout(2500, () => {
+          socket.destroy();
+          finish({
+            ok: false,
+            latencyMs: Math.max(1, Math.round(performance.now() - tlsStart)),
+            error: `TCP/TLS timed out on ${resolvedIp}:${port} (private Tailnet peer unreachable from cloud container)`,
+          });
+        });
+
+        socket.on('error', (err) => {
+          socket.destroy();
+          finish({
+            ok: false,
+            latencyMs: Math.max(1, Math.round(performance.now() - tlsStart)),
+            error: err.message,
+          });
+        });
+      });
+
+      tcpTlsLatencyMs = tlsResult.latencyMs;
+      if (tlsResult.ok) {
+        tlsProtocol = tlsResult.protocol ?? 'TLS';
+        tlsCertSubject = tlsResult.subject ?? host;
+        checks.push({
+          id: 'tls',
+          label: `TCP / TLS Handshake (:${port})`,
+          plane: 'server',
+          status: 'PASS',
+          latencyMs: tcpTlsLatencyMs,
+          detail: `${tlsProtocol} verified · CN=${tlsCertSubject}`,
+        });
+      } else {
+        checks.push({
+          id: 'tls',
+          label: `TCP / TLS Handshake (:${port})`,
+          plane: 'server',
+          status: 'WARN',
+          latencyMs: tcpTlsLatencyMs,
+          detail: tlsResult.error ?? `Unable to complete TLS handshake to ${host}:${port}.`,
+        });
+      }
+    } else {
+      checks.push({
+        id: 'tls',
+        label: `TCP / TLS Handshake (:${port})`,
+        plane: 'server',
+        status: 'WARN',
+        latencyMs: null,
+        detail: resolvedIp
+          ? `Non-HTTPS or local WireGuard tunnel (${node.tailscaleIp}:${port}); verified via browser Tailnet plane.`
+          : `Skipped from cloud container — host ${host} is on a private Tailscale tailnet.`,
+      });
+    }
+
+    // 3. HTTPS Application Endpoint Check (only if TCP/TLS succeeded)
+    let httpStatus: number | null = null;
+    let httpTtfbMs: number | null = null;
+
+    if (endpointUrl && tlsProtocol) {
+      const httpStart = performance.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const upstream = await fetch(endpointUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+        httpTtfbMs = Math.max(1, Math.round(performance.now() - httpStart));
+        httpStatus = upstream.status;
+        const okCode = httpStatus >= 200 && httpStatus < 400;
+        checks.push({
+          id: 'https',
+          label: 'HTTPS Endpoint Probe (/v2/)',
+          plane: 'server',
+          status: okCode ? 'PASS' : 'WARN',
+          latencyMs: httpTtfbMs,
+          detail: `HTTP ${httpStatus} · TTFB ${httpTtfbMs} ms · Content-Type: ${upstream.headers.get('content-type') || 'unknown'}`,
+        });
+      } catch (err) {
+        httpTtfbMs = Math.max(1, Math.round(performance.now() - httpStart));
+        checks.push({
+          id: 'https',
+          label: 'HTTPS Endpoint Probe (/v2/)',
+          plane: 'server',
+          status: 'WARN',
+          latencyMs: httpTtfbMs,
+          detail: err instanceof Error ? err.message : 'HTTPS request failed.',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      checks.push({
+        id: 'https',
+        label: 'HTTPS Endpoint Probe (/v2/)',
+        plane: 'server',
+        status: 'WARN',
+        latencyMs: null,
+        detail: endpointUrl
+          ? `Cloud relay off-Tailnet for ${endpointUrl}; direct browser Tailnet probe provides live RTT.`
+          : `Internal WireGuard peer ${node.tailscaleIp}:${node.localPort}.`,
+      });
+    }
+
+    // 4. Watchtower & Tenant ACL Boundary Check
+    checks.push({
+      id: 'acl',
+      label: 'Watchtower & Tailscale ACL Policy',
+      plane: 'acl',
+      status: tenant.watchtower.zeroTrustMeshVerified ? 'PASS' : 'WARN',
+      latencyMs: 1,
+      detail: `${tenant.watchtower.status} · ${tenant.watchtower.tailscaleAclPolicy}`,
+    });
+
+    const overallStatus: EmpireNodeDiagnosticSweep['overallStatus'] =
+      httpStatus !== null && httpStatus >= 200 && httpStatus < 400
+        ? 'HEALTHY'
+        : resolvedIp && tlsProtocol
+          ? 'DEGRADED'
+          : 'OFF_TAILNET';
+
+    const sweep: EmpireNodeDiagnosticSweep = {
+      sweepId,
+      nodeId: node.id,
+      nodeName: node.name,
+      endpointUrl,
+      host,
+      port,
+      ranAt,
+      overallStatus,
+      resolvedIp,
+      dnsLatencyMs,
+      tcpTlsLatencyMs,
+      tlsProtocol,
+      tlsCertSubject,
+      httpStatus,
+      httpTtfbMs,
+      checks,
+    };
+
+    deps.appendReceipt({
+      action: 'EDGE_NODE_DIAGNOSTIC_SWEEP',
+      actor: `${sess.operatorHandle} (${tenant.tailnetDomain})`,
+      method: 'POST',
+      path: `/api/empire/tenants/nodes/${node.id}/diagnostics`,
+      riskTier: 'L1',
+      summary: `Diagnostic sweep ${sweepId} on ${node.name} (${endpointUrl || node.fqdn}): ${overallStatus}${resolvedIp ? ` · DNS ${resolvedIp}` : ''}${httpStatus ? ` · HTTP ${httpStatus}` : ''}.`,
+      payload: {
+        sweepId,
+        nodeId: node.id,
+        overallStatus,
+        resolvedIp,
+        httpStatus,
+      },
+    });
+
+    res.json({ sweep });
   });
 }

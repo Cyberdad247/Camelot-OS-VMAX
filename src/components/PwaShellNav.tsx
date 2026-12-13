@@ -1,6 +1,7 @@
 import {
   AudioLines,
-  FolderTree,
+  Film,
+  Fingerprint,
   Globe,
   Layers,
   Lock,
@@ -48,6 +49,8 @@ interface SharedNavListProps {
   onSelectView: (viewId: WorkspaceSectionId) => void;
   onToggleCartridge: (cartridgeId: string, label: string) => void;
   onOpenPublicPortfolio: () => void;
+  onOpenTenantCarousel?: () => void;
+  onReplayBioAuth?: () => void;
 }
 
 function FlatNavGroups({
@@ -62,17 +65,19 @@ function FlatNavGroups({
   onSelectView,
   onToggleCartridge,
   onOpenPublicPortfolio,
+  onOpenTenantCarousel,
+  onReplayBioAuth,
 }: SharedNavListProps) {
   return (
     <nav
       className="flex-1 overflow-y-auto px-2 py-3 space-y-4 select-none"
       aria-label="Camelot-OS PWA Navigation"
     >
-      {/* 1. Core Layers (L1–L5) */}
+      {/* 1. Camelot-Ecosystem 5 Pillars */}
       <div className="space-y-0.5">
         <div className="px-2.5 pb-1 flex items-center justify-between font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-[#d4af37]">
-          <span>Core Layers</span>
-          <span className="text-neutral-500">L1–L5</span>
+          <span>Camelot Pillars</span>
+          <span className="text-neutral-500">01–05</span>
         </div>
         {corePillars.map((pillar) => {
           const Icon = pillar.icon;
@@ -236,6 +241,26 @@ function FlatNavGroups({
           <QrCode className="w-4 h-4 shrink-0 text-neutral-400" />
           <span className="truncate">Node Passport</span>
         </button>
+        {onOpenTenantCarousel && (
+          <button
+            type="button"
+            onClick={onOpenTenantCarousel}
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] text-neutral-400 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
+          >
+            <Film className="w-4 h-4 shrink-0 text-cyan-400" />
+            <span className="truncate">Tenant Video Deck</span>
+          </button>
+        )}
+        {onReplayBioAuth && (
+          <button
+            type="button"
+            onClick={onReplayBioAuth}
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] text-neutral-400 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
+          >
+            <Fingerprint className="w-4 h-4 shrink-0 text-[#d4af37]" />
+            <span className="truncate">Bio-Auth Intro</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenPublicPortfolio}
@@ -277,7 +302,7 @@ export function PwaSidebarRail({
       <div className="h-10 px-3.5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
         <button
           type="button"
-          onClick={() => listProps.onSelectView('icm')}
+          onClick={() => listProps.onSelectView('empire')}
           className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
         >
           <div className="w-6 h-6 shrink-0 overflow-hidden border border-[#d4af37]/45 bg-[#080b10]">
@@ -290,10 +315,10 @@ export function PwaSidebarRail({
           </div>
           <div className="min-w-0 leading-tight">
             <div className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-white truncate">
-              Camelot
+              Camelot-OS
             </div>
             <div className="font-mono text-[9px] text-neutral-500 tracking-[0.14em] truncate">
-              PWA SHELL · E{epoch}
+              ARTHURIAN KERNEL · E{epoch}
             </div>
           </div>
         </button>
@@ -524,6 +549,8 @@ export function PwaCompactDrawer({
   onClose,
   onSelectView,
   onOpenPublicPortfolio,
+  onOpenTenantCarousel,
+  onReplayBioAuth,
   ...rest
 }: PwaCompactDrawerProps) {
   if (!open) return null;
@@ -545,7 +572,7 @@ export function PwaCompactDrawer({
               className="w-5 h-5 object-cover border border-[#d4af37]/40 shrink-0"
             />
             <span className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-white truncate">
-              Camelot PWA
+              Camelot-OS
             </span>
           </div>
           <button
@@ -568,6 +595,22 @@ export function PwaCompactDrawer({
             onOpenPublicPortfolio();
             onClose();
           }}
+          onOpenTenantCarousel={
+            onOpenTenantCarousel
+              ? () => {
+                  onOpenTenantCarousel();
+                  onClose();
+                }
+              : undefined
+          }
+          onReplayBioAuth={
+            onReplayBioAuth
+              ? () => {
+                  onReplayBioAuth();
+                  onClose();
+                }
+              : undefined
+          }
         />
 
         <div className="px-3.5 py-2.5 border-t border-white/10 flex items-center justify-between font-mono text-[10px] text-neutral-500">

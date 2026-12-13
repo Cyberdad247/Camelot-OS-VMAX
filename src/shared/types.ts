@@ -231,6 +231,7 @@ export type CartridgeId =
   | 'pillar-empire'
   | 'pillar-knight-carousel'
   | 'pillar-watchtower'
+  | 'pillar-google-drive'
   | 'excalibur-ecc'
   | 'ecosystem-pwa'
   | 'cloudbrain-twin'
@@ -518,6 +519,7 @@ export type WorkspaceSectionId =
   | 'empire'
   | 'knights'
   | 'watchtower'
+  | 'drive'
   | 'portfolio'
   | 'forge'
   | 'media'
@@ -1693,6 +1695,7 @@ export interface EmpireNodeEndpoint {
   name: string;
   tailscaleIp: string;
   fqdn: string;
+  endpointUrl?: string;
   routeMode: string;
   hardware: string;
   hypervisorMode: EmpireHypervisorMode;
@@ -1704,6 +1707,34 @@ export interface EmpireNodeEndpoint {
   accentHex: string;
   primaryAction: { label: string; view: WorkspaceSectionId };
   secondaryAction: { label: string; view: WorkspaceSectionId };
+}
+
+export interface EmpireDiagnosticCheck {
+  id: string;
+  label: string;
+  plane: 'server' | 'browser' | 'acl';
+  status: 'PASS' | 'WARN' | 'FAIL';
+  latencyMs: number | null;
+  detail: string;
+}
+
+export interface EmpireNodeDiagnosticSweep {
+  sweepId: string;
+  nodeId: string;
+  nodeName: string;
+  endpointUrl: string | null;
+  host: string;
+  port: number;
+  ranAt: string;
+  overallStatus: 'HEALTHY' | 'DEGRADED' | 'OFF_TAILNET';
+  resolvedIp: string | null;
+  dnsLatencyMs: number | null;
+  tcpTlsLatencyMs: number | null;
+  tlsProtocol: string | null;
+  tlsCertSubject: string | null;
+  httpStatus: number | null;
+  httpTtfbMs: number | null;
+  checks: EmpireDiagnosticCheck[];
 }
 
 export interface WatchtowerAlert {
@@ -1726,6 +1757,40 @@ export interface EmpireWatchtowerState {
   alerts: WatchtowerAlert[];
 }
 
+export type CamelotPillarId =
+  | '01_KERNEL'
+  | '02_FORGE'
+  | '03_VAULT'
+  | '04_KINETIC'
+  | '05_INFRASTRUCTURE';
+
+export type KnightVisualStyle = 'realistic' | 'hyper-realistic' | 'anime';
+
+export type KnightOrderName =
+  | 'Order I: Architects'
+  | 'Order II: Compilers'
+  | 'Order III: Builders'
+  | 'Order IV: Foragers';
+
+export type OmniVoiceEngineChoice =
+  | 'browser_local'
+  | 'gemini_tts'
+  | 'kokoro_onnx'
+  | 'hitl_premium';
+
+export interface KnightOmniVoiceConfig {
+  speakerId: string;
+  preferredEngine: OmniVoiceEngineChoice;
+  voiceName: 'Charon' | 'Fenrir' | 'Zephyr' | 'Kore' | 'Puck';
+  lane: 0 | 1 | 2 | 3;
+  mood: 'sovereign' | 'tactical' | 'arcane' | 'sentinel' | 'warm';
+  pitch: number;
+  rate: number;
+  hitlRequired: boolean;
+  stylePrompt: string;
+  signatureQuote: string;
+}
+
 export interface EmpireTenantKnightCard {
   id: string;
   name: string;
@@ -1737,6 +1802,15 @@ export interface EmpireTenantKnightCard {
   role: string;
   voicePersonaId: VoicePersonaId;
   accentHex: string;
+  romanRank?: string;
+  order?: KnightOrderName;
+  layer?: string;
+  engineBinding?: string;
+  toolBoundary?: 'read_only' | 'guarded_write' | 'execution' | 'research' | 'memory';
+  memoryPolicy?: 'read' | 'write' | 'read_write' | 'ledger_only';
+  primeDirective?: string;
+  portraits?: Partial<Record<KnightVisualStyle, string>>;
+  voiceConfig?: KnightOmniVoiceConfig;
 }
 
 export interface EmpireTenantProfile {

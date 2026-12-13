@@ -8,6 +8,7 @@ import {
   FolderTree,
   Gamepad2,
   GitBranch,
+  HardDrive,
   Layers,
   LayoutDashboard,
   Network,
@@ -44,7 +45,10 @@ import { IcmWorkspaceHubView } from './components/IcmWorkspaceHubView.tsx';
 import { TailscaleEmpireCartridgeView } from './components/TailscaleEmpireCartridgeView.tsx';
 import { AvatarKnightCarouselCartridgeView } from './components/AvatarKnightCarouselCartridgeView.tsx';
 import { WatchtowerCartridgeView } from './components/WatchtowerCartridgeView.tsx';
+import { GoogleDriveCartridgeView } from './components/GoogleDriveCartridgeView.tsx';
 import { EmpireTenantLoginModal } from './components/EmpireTenantLoginModal.tsx';
+import { CinematicBioAuthIntro } from './components/CinematicBioAuthIntro.tsx';
+import { TenantVideoCarouselStage } from './components/TenantVideoCarouselStage.tsx';
 import { CreativeMediaStudioView } from './components/CreativeMediaStudioView.tsx';
 import { CitadelDefender3DView } from './components/CitadelDefender3DView.tsx';
 import { GeminiIntelligenceHubView } from './components/GeminiIntelligenceHubView.tsx';
@@ -81,8 +85,8 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
   },
   knights: {
     id: 'knights',
-    label: 'Knight Carousel',
-    section: 'Avatar Knight Creation & Selection',
+    label: 'Avatar Knight Sanctum',
+    section: '2D Flip Cards · 3D Citadel · 3 Styles · OmniVoice Router',
     icon: Sparkles,
   },
   watchtower: {
@@ -90,6 +94,12 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
     label: 'Defense Watchtower',
     section: 'Zero-Trust Tailscale ACL · Sweeps · Lockdown',
     icon: Shield,
+  },
+  drive: {
+    id: 'drive',
+    label: 'Google Drive',
+    section: 'Drive Explorer · Upload · ICM Markdown Sync',
+    icon: HardDrive,
   },
   portfolio: {
     id: 'portfolio',
@@ -195,22 +205,34 @@ const NAV_PILLARS: NavPillar[] = [
     id: 'pillar_icm',
     cartridgeId: 'pillar-icm',
     slotCode: 'SLOT-01',
-    layerCode: 'L1',
+    layerCode: '05',
     group: 'core',
     pinned: true,
-    label: 'L1 — Empire & ICM Hub',
-    caption: 'Tailscale Triad · File-Sharing ICM',
+    label: '05 Infrastructure — Empire',
+    caption: 'Tailscale Triad · ICM Hub · 5 Pillars',
     icon: Network,
     views: ['empire'],
+  },
+  {
+    id: 'pillar_excalibur',
+    cartridgeId: 'pillar-excalibur',
+    slotCode: 'SLOT-04',
+    layerCode: '01',
+    group: 'core',
+    pinned: true,
+    label: '01 Kernel — Excalibur Gate',
+    caption: 'Defense · ARTEX · World Tree · Gate',
+    icon: Shield,
+    views: ['excalibur'],
   },
   {
     id: 'pillar_knights',
     cartridgeId: 'pillar-knights',
     slotCode: 'SLOT-03',
-    layerCode: 'L2',
+    layerCode: '02',
     group: 'core',
     pinned: false,
-    label: 'L2 — Kinetic Forge',
+    label: '02 Forge — 3D & Media',
     caption: 'Tree · 3D Forge · Media · Worlds',
     icon: Sparkles,
     views: ['worldtree', 'forge', 'media', 'citadel3d'],
@@ -219,10 +241,10 @@ const NAV_PILLARS: NavPillar[] = [
     id: 'pillar_vault',
     cartridgeId: 'pillar-vault',
     slotCode: 'SLOT-06',
-    layerCode: 'L3',
+    layerCode: '03',
     group: 'core',
     pinned: false,
-    label: 'L3 — Memory & CloudBrain',
+    label: '03 Vault — CloudBrain & AI',
     caption: 'NotebookLM · Vault · Gemini · KBA',
     icon: Layers,
     views: ['cloudbrain', 'vault', 'intelligence', 'kba'],
@@ -231,25 +253,24 @@ const NAV_PILLARS: NavPillar[] = [
     id: 'pillar_compute',
     cartridgeId: 'pillar-compute',
     slotCode: 'SLOT-05',
-    layerCode: 'L4',
+    layerCode: '04',
     group: 'core',
     pinned: false,
-    label: 'L4 — Control Plane',
+    label: '04 Kinetic — Mesh & Nodes',
     caption: 'Bifrost · Colab GPU · Node Shell',
     icon: Server,
     views: ['bifrost', 'vps', 'shell'],
   },
   {
-    id: 'pillar_excalibur',
-    cartridgeId: 'pillar-excalibur',
-    slotCode: 'SLOT-04',
-    layerCode: 'L5',
-    group: 'core',
-    pinned: true,
-    label: 'L5 — Excalibur Gate',
-    caption: 'Defense · ARTEX · World Tree · Gate',
-    icon: Shield,
-    views: ['excalibur'],
+    id: 'pillar_knight_carousel',
+    cartridgeId: 'pillar-knight-carousel',
+    slotCode: 'SLOT-09',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Avatar Knight Sanctum',
+    caption: '2D/3D Cards · 3 Themes · OmniVoice',
+    icon: Sparkles,
+    views: ['knights'],
   },
   {
     id: 'pillar_watchtower',
@@ -263,15 +284,15 @@ const NAV_PILLARS: NavPillar[] = [
     views: ['watchtower'],
   },
   {
-    id: 'pillar_knight_carousel',
-    cartridgeId: 'pillar-knight-carousel',
-    slotCode: 'SLOT-09',
+    id: 'pillar_google_drive',
+    cartridgeId: 'pillar-google-drive',
+    slotCode: 'SLOT-11',
     group: 'cartridge',
     pinned: false,
-    label: 'Knight Carousel',
-    caption: 'Avatar Creation & Selection',
-    icon: Sparkles,
-    views: ['knights'],
+    label: 'Google Drive',
+    caption: 'Drive Explorer · Upload · ICM Sync',
+    icon: HardDrive,
+    views: ['drive'],
   },
   {
     id: 'pillar_voice_citadel',
@@ -279,7 +300,7 @@ const NAV_PILLARS: NavPillar[] = [
     slotCode: 'SLOT-07',
     group: 'cartridge',
     pinned: false,
-    label: 'Voice Citadel',
+    label: 'OmniVoice Citadel',
     caption: 'Knights · Zonos · Pipecat · Live',
     icon: AudioLines,
     views: ['voice'],
@@ -306,6 +327,7 @@ const ACCENT_HEX: Record<AccentThemeId, string> = {
 const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v16';
 
 export default function App() {
+  const [uxStage, setUxStage] = useState<'intro' | 'tenants' | 'workspace'>('intro');
   const [shellMode, setShellMode] = useState<'admin' | 'public'>('admin');
   const [shellFading, setShellFading] = useState(false);
   const shellTimerRef = useRef<number | null>(null);
@@ -330,13 +352,23 @@ export default function App() {
     [],
   );
 
+  const handleEnterEmpireFromStage = useCallback(
+    (session: EmpireTenantSession, updatedDirectory?: EmpireTenantDirectoryItem[]) => {
+      handleAuthenticatedEmpire(session, updatedDirectory);
+      setActiveView('empire');
+      setTenantLoginOpen(false);
+      setUxStage('workspace');
+    },
+    [handleAuthenticatedEmpire],
+  );
+
   const handleTenantUpdated = useCallback((updatedTenant: EmpireTenantProfile) => {
     setEmpireSession((prev) => (prev ? { ...prev, tenant: updatedTenant } : prev));
   }, []);
 
   useEffect(() => {
     let active = true;
-    const initBifrostEmpire = async () => {
+    const loadEmpireDirectory = async () => {
       try {
         const dirRes = await fetch('/api/empire/tenants');
         if (!dirRes.ok) return;
@@ -346,32 +378,15 @@ export default function App() {
         const needsSecret = Boolean(dirData.gateSecretRequired);
         setEmpireDirectory(list);
         setGateSecretRequired(needsSecret);
-        if (needsSecret) {
-          setTenantLoginOpen(true);
-          return;
-        }
-        const loginRes = await fetch('/api/empire/tenants/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tenantId: 'arch-sovereign',
-            operatorHandle: 'Arch-Sovereign',
-          }),
-        });
-        if (!loginRes.ok) return;
-        const loginData = await loginRes.json();
-        if (active && loginData.session) {
-          handleAuthenticatedEmpire(loginData.session as EmpireTenantSession);
-        }
       } catch {
         // Offline / initial boot tolerance
       }
     };
-    void initBifrostEmpire();
+    void loadEmpireDirectory();
     return () => {
       active = false;
     };
-  }, [handleAuthenticatedEmpire]);
+  }, []);
   const [excaliburInitialMode, setExcaliburInitialMode] =
     useState<ExcaliburCommandMode>('defense_grid');
   const [excaliburTargetNodeId, setExcaliburTargetNodeId] = useState<string | undefined>(undefined);
@@ -544,6 +559,7 @@ export default function App() {
             tone: 'ok',
             text: `Verified Ed25519 Passport ${passportId} — hydrated ${data.nodeShell?.avatar?.name || 'Avatar Knight'} and enrolled this hardware node.`,
           });
+          setUxStage('workspace');
           setActiveView('forge');
           await fetchSnapshot();
         } else {
@@ -608,6 +624,7 @@ export default function App() {
     set.add('empire');
     set.add('knights');
     set.add('watchtower');
+    set.add('drive');
     set.add('shell');
     return set;
   }, [snapshot?.nodeShell?.enabledSections]);
@@ -773,6 +790,39 @@ export default function App() {
     );
   }
 
+  if (uxStage === 'intro') {
+    return (
+      <div key="stage-bio-auth" className="min-h-dvh w-full bg-[#06080d] text-[#f5f5f5]">
+        <CinematicBioAuthIntro onUnlocked={() => setUxStage('tenants')} />
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  if (uxStage === 'tenants') {
+    return (
+      <div key="stage-tenants" className="min-h-dvh w-full bg-[#06080d] text-[#f5f5f5]">
+        <TenantVideoCarouselStage
+          directory={empireDirectory}
+          gateSecretRequired={gateSecretRequired}
+          onEnterEmpire={(session) => handleEnterEmpireFromStage(session)}
+          onOpenForgeModal={() => setTenantLoginOpen(true)}
+          onReplayIntro={() => setUxStage('intro')}
+        />
+        <EmpireTenantLoginModal
+          open={tenantLoginOpen}
+          closable
+          directory={empireDirectory}
+          gateSecretRequired={gateSecretRequired}
+          activeTenantId={empireSession?.tenantId}
+          onAuthenticated={(session, updatedDir) => handleEnterEmpireFromStage(session, updatedDir)}
+          onClose={() => setTenantLoginOpen(false)}
+        />
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
   return (
     <div
       key="shell-admin"
@@ -814,6 +864,8 @@ export default function App() {
           onSelectView={setActiveView}
           onToggleCartridge={(cId, label) => void handleTogglePillarCartridge(cId, label)}
           onOpenPublicPortfolio={() => switchShellMode('public')}
+          onOpenTenantCarousel={() => setUxStage('tenants')}
+          onReplayBioAuth={() => setUxStage('intro')}
         />
       )}
 
@@ -832,6 +884,8 @@ export default function App() {
         onSelectView={setActiveView}
         onToggleCartridge={(cId, label) => void handleTogglePillarCartridge(cId, label)}
         onOpenPublicPortfolio={() => switchShellMode('public')}
+        onOpenTenantCarousel={() => setUxStage('tenants')}
+        onReplayBioAuth={() => setUxStage('intro')}
         onClose={() => setMobileMenuOpen(false)}
       />
 
@@ -840,7 +894,7 @@ export default function App() {
         <PwaTopHeader
           compact={displayProfile.compact}
           sidebarCollapsed={sidebarCollapsed}
-          activePillarLabel={activePillar?.label ?? 'L1 — Empire & ICM Hub'}
+          activePillarLabel={activePillar?.label ?? '05 Infrastructure — Empire'}
           activeViewLabel={currentViewMeta.label}
           hasSubViews={Boolean(activePillar && activePillar.visibleViews.length > 1)}
           ramWorkingMb={ramWorkingMb}
@@ -850,9 +904,9 @@ export default function App() {
           activeEmpireLabel={
             empireSession && activeEmpireNode
               ? `${empireSession.tenant.name} · ${activeEmpireNode.name}`
-              : 'Bifrost Tenant Login'
+              : 'Tenant Video Deck'
           }
-          onSelectHub={() => setTenantLoginOpen(true)}
+          onSelectHub={() => setUxStage('tenants')}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
           onOpenCommand={() => setCommandOpen(true)}
           onOpenCompactMenu={() => setMobileMenuOpen(true)}
@@ -984,7 +1038,8 @@ export default function App() {
                       selectedNodeId={selectedEmpireNodeId}
                       onSelectNode={setSelectedEmpireNodeId}
                       onNavigate={setActiveView}
-                      onOpenTenantLogin={() => setTenantLoginOpen(true)}
+                      onOpenTenantLogin={() => setUxStage('tenants')}
+                      onRefresh={fetchSnapshot}
                       icmHub={
                         <IcmWorkspaceHubView
                           snapshot={snapshot}
@@ -996,6 +1051,7 @@ export default function App() {
                             setActiveView('excalibur');
                           }}
                           onOpenPortfolio={() => setActiveView('portfolio')}
+                          onOpenDrive={() => setActiveView('drive')}
                         />
                       }
                     />
@@ -1027,9 +1083,18 @@ export default function App() {
                           setActiveView('excalibur');
                         }}
                         onOpenPortfolio={() => setActiveView('portfolio')}
+                        onOpenDrive={() => setActiveView('drive')}
                       />
                     </div>
                   ))}
+                {activeView === 'drive' && (
+                  <GoogleDriveCartridgeView
+                    snapshot={snapshot}
+                    sovereignSession={sovereignSession}
+                    onRefresh={fetchSnapshot}
+                    onOpenIcmHub={() => setActiveView('empire')}
+                  />
+                )}
                 {activeView === 'knights' &&
                   (empireSession ? (
                     <AvatarKnightCarouselCartridgeView
@@ -1235,7 +1300,7 @@ export default function App() {
         directory={empireDirectory}
         gateSecretRequired={gateSecretRequired}
         activeTenantId={empireSession?.tenantId}
-        onAuthenticated={handleAuthenticatedEmpire}
+        onAuthenticated={handleEnterEmpireFromStage}
         onClose={() => setTenantLoginOpen(false)}
       />
 
