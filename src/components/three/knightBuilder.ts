@@ -4,6 +4,7 @@ import type {
   AvatarKnightSpec,
   CoreColorId,
   HelmStyleId,
+  KickboxAvatarState,
   NodeRecord,
 } from '../../shared/types.ts';
 
@@ -103,6 +104,8 @@ export interface KnightAssemblyHandle {
   orbitEntries: OrbitNodeEntry[];
   coreLight: THREE.PointLight;
   applySpec: (spec: AvatarKnightSpec) => void;
+  setForgePhysics: (heat: number, impactPulse: number) => void;
+  setCognitiveState: (state: KickboxAvatarState, viseme?: number) => void;
   syncOrbitNodes: (nodes: NodeRecord[]) => void;
   updateAnimation: (
     elapsed: number,
@@ -892,6 +895,14 @@ export function createAvatarKnightAssembly(
     });
   };
 
+  let baseCoreEmissive = 1.4;
+  let baseCoreLightIntensity = 1.4;
+  let targetForgeHeat = 0;
+  let currentForgeHeat = 0;
+  let impactImpulse = 0;
+  let cognitiveState: KickboxAvatarState = 'idle';
+  let cognitiveViseme = 0;
+
   const applySpec = (spec: AvatarKnightSpec) => {
     const alloy = ALLOY_PRESETS[spec.armorAlloy] || ALLOY_PRESETS['obsidian-steel'];
     primaryMat.color.setHex(alloy.primaryColor);
@@ -911,17 +922,34 @@ export function createAvatarKnightAssembly(
     const coreHex = CORE_COLORS[spec.coreColor] || CORE_COLORS['luxora-gold'];
     coreMat.color.setHex(coreHex);
     coreMat.emissive.setHex(coreHex);
-    coreMat.emissiveIntensity = 0.7 + spec.auraIntensity * 1.45;
+    baseCoreEmissive = 0.7 + spec.auraIntensity * 1.45;
+    baseCoreLightIntensity = 0.65 + spec.auraIntensity * 1.4;
+    coreMat.emissiveIntensity = baseCoreEmissive;
     coreLight.color.setHex(coreHex);
-    coreLight.intensity = 0.65 + spec.auraIntensity * 1.4;
+    coreLight.intensity = baseCoreLightIntensity;
 
     (Object.keys(helmVariants) as HelmStyleId[]).forEach((style) => {
       helmVariants[style].visible = style === spec.helmStyle;
     });
   };
 
-  // Pre-allocated temp vector for zero-GC animation tick
+  const setForgePhysics = (heat: number, impactPulse: number) => {
+    targetForgeHeat = Math.max(0, Math.min(1, heat));
+    if (impactPulse > 0) {
+      impactImpulse = Math.min(1, impactImpulse + impactPulse);
+    }
+  };
+
+  const setCognitiveState = (state: KickboxAvatarState, viseme = 0) => {
+    cognitiveState = state;
+    cognitiveViseme = Math.max(0, Math.min(1, viseme));
+  };
+
+  // Pre-allocated temp vector & color for zero-GC animation tick
   const _targetPos = new THREE.Vector3();
+  const _forgeEmissiveColor = new THREE.Color(0xd97706);
+  const _quenchEmissiveColor = new THREE.Color(0x00e5ff);
+  const _zeroColor = new THREE.Color(0x000000);
 
   const updateAnimation = (
     elapsed: number,
@@ -930,8 +958,52 @@ export function createAvatarKnightAssembly(
     selectedNodeId: string | null,
   ) => {
     // Gentle sovereign idle float on helmet & core breathing
-    const breathe = Math.sin(elapsed * 1.65) * 0.015;
+    const breatheFreq =
+      cognitiveState === 'speaking' ? 4.2 : cognitiveState === 'thinking' ? 2.8 : 1.65;
+    const breathe = Math.sin(elapsed * breatheFreq) * 0.015;
     torsoGroup.scale.y = 1 + breathe * 0.45;
+
+    // Damp Kickbox Crucible Forge thermal emissive & anvil strike recoil
+    currentForgeHeat = THREE.MathUtils.damp(currentForgeHeat, targetForgeHeat, 5, dt);
+    impactImpulse = THREE.MathUtils.damp(impactImpulse, 0, 12, dt);
+
+    if (currentForgeHeat > 0.01) {
+      primaryMat.emissive.copy(
+        currentForgeHeat > 0.85 ? _quenchEmissiveColor : _forgeEmissiveColor,
+      );
+      primaryMat.emissiveIntensity = currentForgeHeat * 0.65 + impactImpulse * 0.45;
+    } else if (primaryMat.emissiveIntensity > 0) {
+      primaryMat.emissive.copy(_zeroColor);
+      primaryMat.emissiveIntensity = 0;
+    }
+
+    if (impactImpulse > 0.004) {
+      root.position.x = Math.sin(elapsed * 78) * impactImpulse * 0.045;
+      root.position.z = Math.cos(elapsed * 64) * impactImpulse * 0.03;
+    } else if (root.position.x !== 0 || root.position.z !== 0) {
+      root.position.x = 0;
+      root.position.z = 0;
+    }
+
+    // Cognitive / Acoustic Core Modulation (idle | listening | thinking | speaking)
+    let stateEmissiveBoost = 0;
+    let orbitSpeedScale = 1;
+    if (cognitiveState === 'speaking') {
+      const voiceWave = (Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.max(0.4, cognitiveViseme);
+      stateEmissiveBoost = 0.45 + voiceWave * 1.15;
+      orbitSpeedScale = 1.35;
+    } else if (cognitiveState === 'thinking') {
+      stateEmissiveBoost = 0.35 + Math.sin(elapsed * 5.2) * 0.35;
+      orbitSpeedScale = 2.4;
+    } else if (cognitiveState === 'listening') {
+      stateEmissiveBoost = 0.25 + Math.sin(elapsed * 3.1) * 0.2;
+      orbitSpeedScale = 1.5;
+    }
+
+    coreMat.emissiveIntensity =
+      baseCoreEmissive + stateEmissiveBoost + currentForgeHeat * 0.85 + impactImpulse * 0.9;
+    coreLight.intensity =
+      baseCoreLightIntensity + stateEmissiveBoost * 0.9 + currentForgeHeat * 1.1;
 
     // Smoothly damp exploded assembly parts
     for (const part of explodableParts) {
@@ -943,14 +1015,14 @@ export function createAvatarKnightAssembly(
 
     // Orbit hardware node satellites
     for (const entry of orbitEntries) {
-      const theta = entry.angleOffset + elapsed * entry.speed;
+      const theta = entry.angleOffset + elapsed * entry.speed * orbitSpeedScale;
       entry.group.position.set(
         Math.cos(theta) * entry.radius,
         entry.height + Math.sin(theta * 2 + entry.angleOffset) * 0.18,
         Math.sin(theta) * entry.radius,
       );
-      entry.coreMesh.rotation.y = elapsed * 0.85;
-      entry.ringMesh.rotation.z = elapsed * 0.6;
+      entry.coreMesh.rotation.y = elapsed * 0.85 * orbitSpeedScale;
+      entry.ringMesh.rotation.z = elapsed * 0.6 * orbitSpeedScale;
       const isSelected = entry.nodeId === selectedNodeId;
       const targetScale = isSelected ? 1.48 : 1.0;
       const s = THREE.MathUtils.damp(entry.group.scale.x, targetScale, 8, dt);
@@ -975,6 +1047,8 @@ export function createAvatarKnightAssembly(
     orbitEntries,
     coreLight,
     applySpec,
+    setForgePhysics,
+    setCognitiveState,
     syncOrbitNodes,
     updateAnimation,
     dispose,

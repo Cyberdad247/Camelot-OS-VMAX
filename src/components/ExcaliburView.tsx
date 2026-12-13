@@ -8,6 +8,7 @@ import {
   KeyRound,
   Lock,
   Mic,
+  Network,
   QrCode,
   Radar,
   Shield,
@@ -20,14 +21,21 @@ import type {
   MissionProposal,
   RiskTier,
   SovereignClientSession,
+  WorkspaceSectionId,
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { DefenseGridConsolePanel } from './DefenseGridConsolePanel.tsx';
 import { MerlinsForgePanel } from './MerlinsForgePanel.tsx';
 import { ArtexEnginePanel } from './ArtexEnginePanel.tsx';
+import { WorldTreeCloudBrainPanel } from './WorldTreeCloudBrainPanel.tsx';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 
-export type ExcaliburCommandMode = 'defense_grid' | 'artex' | 'authority' | 'merlin_forge';
+export type ExcaliburCommandMode =
+  | 'defense_grid'
+  | 'artex'
+  | 'world_tree_brain'
+  | 'authority'
+  | 'merlin_forge';
 
 interface ExcaliburViewProps {
   snapshot: EcosystemSnapshot;
@@ -35,7 +43,10 @@ interface ExcaliburViewProps {
   onSessionChange: (session: SovereignClientSession | null) => void;
   onSealVault: () => Promise<void>;
   onRefresh: () => Promise<void>;
+  onNavigateView?: (view: WorkspaceSectionId) => void;
   initialMode?: ExcaliburCommandMode;
+  initialNodeId?: string;
+  initialTenantId?: string;
 }
 
 const DRAFT_STORAGE_KEY = 'camelot_excalibur_proposal_draft';
@@ -66,7 +77,10 @@ export function ExcaliburView({
   onSessionChange,
   onSealVault,
   onRefresh,
+  onNavigateView,
   initialMode = 'defense_grid',
+  initialNodeId,
+  initialTenantId,
 }: ExcaliburViewProps) {
   const isOnline = useOnlineStatus();
   const [commandMode, setCommandMode] = useState<ExcaliburCommandMode>(initialMode);
@@ -300,18 +314,22 @@ export function ExcaliburView({
             ? 'Excalibur Defense Grid Command'
             : commandMode === 'artex'
               ? 'ARTEX Autonomous Pentest & Evidence Engine'
-              : commandMode === 'authority'
-                ? 'Excalibur Authority Gate & Bio-Auth'
-                : "Merlin's Forge — Cognito Agent & Synapse Foundry"
+              : commandMode === 'world_tree_brain'
+                ? 'World Tree Cloud-Brain — Multi-Tenant Repository Command'
+                : commandMode === 'authority'
+                  ? 'Excalibur Authority Gate & Bio-Auth'
+                  : "Merlin's Forge — Cognito Agent & Synapse Foundry"
         }
         description={
           commandMode === 'defense_grid'
             ? 'Primary Excalibur operator command deck for AEGIS pulse, Sir Sentinel audit, Sir Octavian guarded lockdown, and Sir Castor safe repair dispatch.'
             : commandMode === 'artex'
               ? 'Integrated BaaRai/ARTEX multi-agent security engine with linked Asset & Exploration graphs, MITM traffic proof receipts, retest loop, and Excalibur-gated interception brakes.'
-              : commandMode === 'authority'
-                ? 'Tri-modal sovereign step-up authentication, Anya manifest compilation, Sentinel capability leases, and receipted Arthurian resolution.'
-                : 'Exclusive Excalibur Command workbench integrating the Cognito agent foundry, content workflow pipeline, Synapse & Merlin DAG designer, Nexus data sources, and Oculus HITL oversight.'
+              : commandMode === 'world_tree_brain'
+                ? 'Interactive 7-level World Tree (L1–L7) uniting Mind 1 Gemini NotebookLM and Mind 2 Open-Notebooks with strict multi-tenant isolation, per-node local hosting, and Pillar Cartridge bindings.'
+                : commandMode === 'authority'
+                  ? 'Tri-modal sovereign step-up authentication, Anya manifest compilation, Sentinel capability leases, and receipted Arthurian resolution.'
+                  : 'Exclusive Excalibur Command workbench integrating the Cognito agent foundry, content workflow pipeline, Synapse & Merlin DAG designer, Nexus data sources, and Oculus HITL oversight.'
         }
         actions={
           <div
@@ -347,6 +365,21 @@ export function ExcaliburView({
               <Crosshair className="w-3.5 h-3.5" />
               ARTEX Engine
               <span className="tabular-nums opacity-80">({artexFindingsCount})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandMode === 'world_tree_brain'}
+              onClick={() => setCommandMode('world_tree_brain')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                commandMode === 'world_tree_brain'
+                  ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#d4af37]'
+                  : 'border-white/10 bg-[#080b10]/90 text-neutral-400 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Network className="w-3.5 h-3.5" />
+              World Tree Brain
+              <span className="tabular-nums opacity-80">(L1–L7)</span>
             </button>
             <button
               type="button"
@@ -397,6 +430,17 @@ export function ExcaliburView({
           sovereignSession={sovereignSession}
           onRefresh={onRefresh}
           onSwitchToAuthority={() => setCommandMode('authority')}
+        />
+      ) : commandMode === 'world_tree_brain' ? (
+        <WorldTreeCloudBrainPanel
+          inExcalibur
+          snapshot={snapshot}
+          sovereignSession={sovereignSession}
+          onRefresh={onRefresh}
+          onSwitchToAuthority={() => setCommandMode('authority')}
+          onNavigateView={onNavigateView}
+          initialNodeId={initialNodeId}
+          initialTenantId={initialTenantId}
         />
       ) : commandMode === 'merlin_forge' ? (
         <MerlinsForgePanel

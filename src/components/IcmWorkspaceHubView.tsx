@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Archive,
   CheckCircle2,
+  Download,
   FileText,
   FolderOpen,
   GitMerge,
@@ -30,6 +31,7 @@ import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 interface IcmWorkspaceHubViewProps {
   snapshot: EcosystemSnapshot;
   sovereignSession: SovereignClientSession | null;
+  tenantShareLabel?: string;
   onRefresh: () => Promise<void>;
   onNavigateToExcalibur: () => void;
   onOpenPortfolio: () => void;
@@ -81,6 +83,7 @@ const FOLDER_GROUP_ORDER = [
 export function IcmWorkspaceHubView({
   snapshot,
   sovereignSession,
+  tenantShareLabel,
   onRefresh,
   onNavigateToExcalibur,
   onOpenPortfolio,
@@ -370,15 +373,41 @@ export function IcmWorkspaceHubView({
   const liveTokenEstimate = Math.max(12, Math.ceil(editorContent.length / 4));
   const agentsOverLimit = selectedFile?.path === 'AGENTS.md' && liveLineCount > 60;
 
+  const handleExportShareBundle = () => {
+    const payload = {
+      schema: 'camelot-icm-share/1',
+      workspaceName: icm.workspaceName,
+      tailnetShare: tenantShareLabel || 'arch-sovereign.ts.net',
+      exportedAt: new Date().toISOString(),
+      files: icm.files.map((f) => ({
+        path: f.path,
+        role: f.role,
+        title: f.title,
+        content: f.content,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `icm-file-share-${icm.workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <WorkspaceHeaderBanner
-        kicker="Invisioned Marketing · ICM Sovereign Spine (RinDig/icm-architect)"
-        title="ICM Folder Hub & Workspace Simplifier"
-        description="Run your entire system from plain Markdown folders, a compact AGENTS.md catalog, your Brand Voice shelf, and Excalibur-checked stages—kept 100% sovereign inside Camelot-OS."
+        kicker={
+          tenantShareLabel
+            ? `Pure File-Sharing ICM Hub · ${tenantShareLabel}`
+            : 'Pure File-Sharing ICM Hub · Sovereign Markdown Spine'
+        }
+        title="ICM File-Sharing Hub"
+        description="Dedicated file-sharing ICM backbone for AGENTS.md, shared Markdown folders, stage specs, and context shelves. All empire mesh, knight, watchtower, and compute capabilities run as independent mountable cartridges."
         meta={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-neutral-300 tabular-nums">
-            <span className="text-white">{icm.files.length} Markdown Files</span>
+            <span className="text-white">{icm.files.length} Shared Files</span>
             <span className="text-neutral-600" aria-hidden="true">·</span>
             <span className={(agentsFile?.lineCount ?? 0) <= 60 ? 'text-emerald-400' : 'text-amber-300'}>
               AGENTS.md {agentsFile?.lineCount ?? 0}/60 lines
@@ -395,6 +424,14 @@ export function IcmWorkspaceHubView({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleExportShareBundle}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-100 bg-[#121924] hover:bg-[#1a2433] border border-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#d4af37]" />
+              Export Share Bundle
+            </button>
             <button
               type="button"
               onClick={() => openFile('_shared/brand-voice.md')}

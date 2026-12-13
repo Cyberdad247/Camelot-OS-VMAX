@@ -14,13 +14,23 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { ContextPacket, EcosystemSnapshot, SearchScope } from '../shared/types.ts';
+import type {
+  ContextPacket,
+  EcosystemSnapshot,
+  SearchScope,
+  SovereignClientSession,
+  WorkspaceSectionId,
+} from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import { WorldTreeCloudBrainPanel } from './WorldTreeCloudBrainPanel.tsx';
 
 interface CloudBrainLedgerViewProps {
   snapshot: EcosystemSnapshot;
+  sovereignSession?: SovereignClientSession | null;
   onRefresh: () => Promise<void>;
+  onNavigateToExcalibur?: () => void;
+  onNavigateView?: (view: WorkspaceSectionId) => void;
 }
 
 interface UnifiedSearchHit {
@@ -77,9 +87,15 @@ fn main(@builtin(global_invocation_id) global_id : vec3<u32>) {
   }
 }`;
 
-export function CloudBrainLedgerView({ snapshot, onRefresh }: CloudBrainLedgerViewProps) {
+export function CloudBrainLedgerView({
+  snapshot,
+  sovereignSession = null,
+  onRefresh,
+  onNavigateToExcalibur,
+  onNavigateView,
+}: CloudBrainLedgerViewProps) {
   const isOnline = useOnlineStatus();
-  const [subTab, setSubTab] = useState<'twinbrain' | 'htmx' | 'notebooks' | 'ledger'>('twinbrain');
+  const [subTab, setSubTab] = useState<'worldtree' | 'twinbrain' | 'htmx' | 'notebooks' | 'ledger'>('worldtree');
 
   // Unified 2-Mind & Canonical Search (POST /api/cloudbrain/search)
   const [searchQuery, setSearchQuery] = useState('');
@@ -491,6 +507,7 @@ export function CloudBrainLedgerView({ snapshot, onRefresh }: CloudBrainLedgerVi
         <div className="flex items-center gap-1 p-1 bg-[#121216] border border-white/10 rounded overflow-x-auto">
           {(
             [
+              { id: 'worldtree', label: '7-Level World Tree Brain' },
               { id: 'twinbrain', label: '2-Mind Sync & Packets' },
               { id: 'htmx', label: 'Canonical HTMX 2-Strand' },
               { id: 'notebooks', label: 'Open-Notebooks & Vault' },
@@ -522,6 +539,16 @@ export function CloudBrainLedgerView({ snapshot, onRefresh }: CloudBrainLedgerVi
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
+
+      {subTab === 'worldtree' && (
+        <WorldTreeCloudBrainPanel
+          snapshot={snapshot}
+          sovereignSession={sovereignSession}
+          onRefresh={onRefresh}
+          onSwitchToAuthority={onNavigateToExcalibur}
+          onNavigateView={onNavigateView}
+        />
+      )}
 
       {notice && (
         <div

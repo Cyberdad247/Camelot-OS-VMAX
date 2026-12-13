@@ -1167,7 +1167,16 @@ export function attachGeminiLiveWebSockets(server: http.Server) {
       if (pathname === '/ws/live-voice') {
         const voiceName = parsedUrl.searchParams.get('voice') || 'Fenrir';
         const persona = parsedUrl.searchParams.get('persona') || 'Merlin';
-        const systemInstruction = `You are ${persona} of the Camelot-OS Round Table (Invisioned Marketing). Speak concisely, warmly, and authoritatively in real-time voice conversation.`;
+        const moodLabel = parsedUrl.searchParams.get('mood') || '';
+        const directive = parsedUrl.searchParams.get('directive') || '';
+        const systemInstruction = [
+          `You are ${persona} of the Camelot-OS Round Table (Invisioned Marketing).`,
+          moodLabel ? `Active vocal mood: ${moodLabel}.` : '',
+          directive ? `Prosody & persona directive: ${directive.slice(0, 420)}` : '',
+          'Speak concisely, naturally, and in character during real-time voice conversation.',
+        ]
+          .filter(Boolean)
+          .join(' ');
 
         session = await liveAi.live.connect({
           model: 'gemini-4-live',

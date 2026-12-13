@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  AudioLines,
   Camera,
   ChevronDown,
   ChevronUp,
+  Flame,
   Orbit,
   QrCode,
   RotateCcw,
@@ -13,19 +15,27 @@ import {
   Shield,
   Sliders,
   Sparkles,
+  Volume2,
 } from 'lucide-react';
 import type {
   ArmorAlloyId,
   AvatarKnightSpec,
   CoreColorId,
   EcosystemSnapshot,
+  ForgedKnightArmor,
+  GenesisKnightJsonLd,
   HelmStyleId,
+  KickboxAvatarClass,
+  KickboxAvatarState,
   NodeRecord,
   VoicePersonaId,
   WorkspaceSectionId,
 } from '../shared/types.ts';
 import { createAvatarKnightAssembly, type KnightAssemblyHandle } from './three/knightBuilder.ts';
 import { BRAND_LOGO_IMG, CITADEL_BG_IMG, CROWN_FAVICON_IMG } from '../assets/brandAssets.ts';
+import { KNIGHT_ARMOR_ARCHETYPES } from '../data/kickboxAvatarArchitecture.ts';
+import { KickboxArmorCruciblePanel } from './KickboxArmorCruciblePanel.tsx';
+import { KickboxKnightAvatarHUD } from './KickboxKnightAvatarHUD.tsx';
 
 interface AvatarKnightForgeViewProps {
   snapshot: EcosystemSnapshot;
@@ -85,11 +95,25 @@ export function AvatarKnightForgeView({
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [minting, setMinting] = useState(false);
+  const [auditioning, setAuditioning] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+
+  // Kickbox Audio Avatar Knight Architecture state (Worker HUD + Crucible Forge + Genesis JSON-LD)
+  const [crucibleOpen, setCrucibleOpen] = useState(false);
+  const [avatarClass, setAvatarClass] = useState<KickboxAvatarClass>(
+    snapshot.nodeShell.avatar.avatarClass || 'Knight_Cyber',
+  );
+  const [avatarState, setAvatarState] = useState<KickboxAvatarState>('idle');
+  const [visemeLevel, setVisemeLevel] = useState(0);
+  const [audioClock, setAudioClock] = useState(0);
+  const [forgeHeatHud, setForgeHeatHud] = useState(0);
 
   // Sync draft when server nodeShell profile changes externally (e.g., Passport hydration)
   useEffect(() => {
     setDraftSpec({ ...snapshot.nodeShell.avatar });
+    if (snapshot.nodeShell.avatar.avatarClass) {
+      setAvatarClass(snapshot.nodeShell.avatar.avatarClass);
+    }
   }, [snapshot.nodeShell.updatedAt, snapshot.nodeShell.avatar]);
 
   // Refs shared with persistent Three.js loop (avoids WebGL teardown on UI edits)
@@ -131,6 +155,80 @@ export function AvatarKnightForgeView({
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
   }, [selectedNodeId]);
+
+  useEffect(() => {
+    assemblyRef.current?.setCognitiveState(avatarState, visemeLevel);
+  }, [avatarState, visemeLevel]);
+
+  // Drive live viseme/audioClock ticks whenever speaking mode is active
+  useEffect(() => {
+    if (avatarState !== 'speaking') {
+      setVisemeLevel(0);
+      return;
+    }
+    let tick = 0;
+    const timer = window.setInterval(() => {
+      tick += 1;
+      setAudioClock(tick);
+      setVisemeLevel(0.45 + Math.abs(Math.sin(tick * 0.72)) * 0.55);
+    }, 85);
+    return () => window.clearInterval(timer);
+  }, [avatarState]);
+
+  const handleForgePhysicsChange = useCallback((heat: number, impactPulse: number) => {
+    setForgeHeatHud(heat);
+    assemblyRef.current?.setForgePhysics(heat, impactPulse);
+  }, []);
+
+  const handleEquipForgedArmor = useCallback((armor: ForgedKnightArmor) => {
+    setDraftSpec((prev) => ({
+      ...prev,
+      armorAlloy: armor.armorAlloy,
+      helmStyle: armor.helmStyle,
+      coreColor: armor.coreColor,
+      archetypeId: armor.archetypeId,
+      sigil: armor.sigil,
+      visor: armor.visor,
+      kineticDef: armor.kineticDef,
+      elementalRes: armor.elementalRes,
+      weightKg: armor.weightKg,
+      enchantment: armor.enchantment,
+      provenanceHash: armor.hash,
+    }));
+    setNotice({
+      tone: 'ok',
+      text: `Equipped ${armor.title} (${armor.kineticDef}% Kinetic Def · ${armor.hash}) onto 3D Knight.`,
+    });
+  }, []);
+
+  const handleLoadGenesisKnight = useCallback((gk: GenesisKnightJsonLd) => {
+    const archetype =
+      KNIGHT_ARMOR_ARCHETYPES.find((a) => a.id === gk.archetypeId) ?? KNIGHT_ARMOR_ARCHETYPES[0];
+    setAvatarClass(gk.avatarClass);
+    setDraftSpec((prev) => ({
+      ...prev,
+      name: gk.name,
+      callsign: gk.knight_id,
+      division: gk.division,
+      voicePersonaId: gk.voicePersonaId,
+      armorAlloy: archetype.armorAlloy,
+      helmStyle: archetype.helmStyle,
+      coreColor: archetype.coreColor,
+      archetypeId: archetype.id,
+      avatarClass: gk.avatarClass,
+      sigil: archetype.sigil,
+      visor: archetype.visor,
+      kineticDef: archetype.kineticDef,
+      elementalRes: archetype.elementalRes,
+      weightKg: archetype.weightKg,
+      enchantment: archetype.enchantment,
+      emblemCode: gk.knight_id,
+    }));
+    setNotice({
+      tone: 'ok',
+      text: `Mounted Kickbox Genesis JSON-LD Knight ${gk.knight_id} (${gk.name} · ${gk.logic_framework}).`,
+    });
+  }, []);
 
   const applyCameraPreset = (presetId: CameraPresetId) => {
     const preset = CAMERA_PRESETS[presetId];
@@ -502,6 +600,41 @@ export function AvatarKnightForgeView({
     }
   };
 
+  const handleAuditionKnightVoice = async () => {
+    setAuditioning(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/voice/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personaId: draftSpec.voicePersonaId,
+          text: `${draftSpec.name}, callsign ${draftSpec.callsign}, standing ready on the 3D Forge orbital array.`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const mime = data.mimeType || 'audio/wav';
+      const audio = new Audio(`data:${mime};base64,${data.audioBase64}`);
+      setAvatarState('speaking');
+      audio.onended = () => setAvatarState('idle');
+      audio.onerror = () => setAvatarState('idle');
+      void audio.play().catch(() => setAvatarState('idle'));
+      setNotice({
+        tone: 'ok',
+        text: `Playing live ${draftSpec.name} (${data.persona?.voiceName || draftSpec.voicePersonaId}) voice audition.`,
+      });
+    } catch (err) {
+      setAvatarState('idle');
+      setNotice({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : 'Unable to audition Knight voice.',
+      });
+    } finally {
+      setAuditioning(false);
+    }
+  };
+
   return (
     <div className="relative w-full h-[calc(100vh-8.5rem)] min-h-[580px] border border-white/10 bg-[#080b10] overflow-hidden select-none">
       {/* Dedicated Full-Bleed Unobstructed WebGL Canvas Container */}
@@ -570,8 +703,37 @@ export function AvatarKnightForgeView({
         </div>
       </div>
 
+      {/* Compact Live Kickbox OffscreenCanvas Worker Avatar HUD (top-left below title) */}
+      {!crucibleOpen && (
+        <div className="hidden sm:block absolute top-[7.5rem] left-4 sm:left-5 z-10 w-[132px]">
+          <KickboxKnightAvatarHUD
+            avatarClass={avatarClass}
+            state={avatarState}
+            audioClock={audioClock}
+            viseme={visemeLevel}
+            forgeHeat={forgeHeatHud}
+            size={104}
+            compact
+            onClick={() => setCrucibleOpen(true)}
+          />
+        </div>
+      )}
+
       {/* Minimal Top-Right Controls Toggle & View Reset (No backdrop-filter over WebGL) */}
       <div className="absolute top-5 right-5 z-10 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setCrucibleOpen((open) => !open)}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+            crucibleOpen
+              ? 'bg-[#d4af37] text-[#080b10] border-[#d4af37] font-semibold'
+              : 'bg-[#0d1219] hover:bg-[#141c27] text-[#d4af37] border-[#d4af37]/45'
+          }`}
+          title="Open Kickbox Audio Armor Crucible, Worker Avatar HUD & Genesis JSON-LD Registry"
+        >
+          <Flame className="w-3.5 h-3.5" />
+          Kickbox Crucible
+        </button>
         <button
           type="button"
           onClick={() => applyCameraPreset('full')}
@@ -590,6 +752,28 @@ export function AvatarKnightForgeView({
           {dockOpen ? 'Hide Controls' : 'Show Controls'}
         </button>
       </div>
+
+      {/* Assimilated Kickbox Audio Avatar Knight Crucible & Worker HUD Drawer */}
+      {crucibleOpen && (
+        <KickboxArmorCruciblePanel
+          draftSpec={draftSpec}
+          avatarClass={avatarClass}
+          avatarState={avatarState}
+          viseme={visemeLevel}
+          audioClock={audioClock}
+          onChangeAvatarClass={(cls) => {
+            setAvatarClass(cls);
+            setDraftSpec((prev) => ({ ...prev, avatarClass: cls }));
+          }}
+          onChangeAvatarState={setAvatarState}
+          onForgePhysicsChange={handleForgePhysicsChange}
+          onEquipArmorTo3D={handleEquipForgedArmor}
+          onLoadGenesisKnight={handleLoadGenesisKnight}
+          onTestVoice={() => void handleAuditionKnightVoice()}
+          testingVoice={auditioning}
+          onClose={() => setCrucibleOpen(false)}
+        />
+      )}
 
       {/* Transient Feedback Banner */}
       {notice && (
@@ -639,6 +823,23 @@ export function AvatarKnightForgeView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={auditioning}
+                onClick={() => void handleAuditionKnightVoice()}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#080b10] hover:bg-[#141c27] text-neutral-200 border border-white/15 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-[#d4af37]" />
+                {auditioning ? 'Speaking…' : 'Test Voice'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('voice')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#080b10] hover:bg-[#141c27] text-neutral-200 border border-white/15 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <AudioLines className="w-3.5 h-3.5 text-[#d4af37]" />
+                Voice Citadel
+              </button>
               <button
                 type="button"
                 disabled={saving}

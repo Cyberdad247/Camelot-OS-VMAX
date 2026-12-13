@@ -19,6 +19,10 @@ import type {
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import {
+  BIO_KINETIC_SWARM_KNIGHTS,
+  KBA_GENESIS_KNIGHTS_JSONLD,
+} from '../data/kickboxAvatarArchitecture.ts';
 
 interface KbaExecutiveViewProps {
   snapshot: EcosystemSnapshot;
@@ -675,6 +679,55 @@ export function KbaExecutiveView({
             </div>
           );
         })}
+      </section>
+
+      {/* Assimilated Core Ten Genesis JSON-LD Registry & Bio-Kinetic Swarm Rings */}
+      <section className="border border-white/10 bg-[#0c0c0f] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <h3 className="font-display text-base font-semibold text-white">
+              Kickbox Audio Genesis JSON-LD Knight Registry &amp; Bio-Kinetic Rings
+            </h3>
+            <p className="text-xs text-neutral-400">
+              Assimilated from <code className="font-mono text-neutral-300">Cyberdad247/Kickbox-audio</code>{' '}
+              (<code className="font-mono text-neutral-300">core/knights/index.jsonld</code>) · Hermes
+              ingress · {BIO_KINETIC_SWARM_KNIGHTS.length} Bio-Kinetic ring units
+            </p>
+          </div>
+          <span className="font-mono text-xs text-[#d4af37] tabular-nums">
+            {KBA_GENESIS_KNIGHTS_JSONLD.length} Genesis Artifacts · 512 MB cgroup ceiling
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-white/10 text-neutral-400 font-mono">
+              <tr>
+                <th className="py-2.5 px-3 font-medium">Knight ID</th>
+                <th className="py-2.5 px-3 font-medium">Genesis Persona</th>
+                <th className="py-2.5 px-3 font-medium">Logic Framework</th>
+                <th className="py-2.5 px-3 font-medium">Skill Tier</th>
+                <th className="py-2.5 px-3 font-medium">Avatar Class</th>
+                <th className="py-2.5 px-3 font-medium">Escalation</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+              {KBA_GENESIS_KNIGHTS_JSONLD.map((gk) => (
+                <tr key={gk.knight_id} className="hover:bg-white/[0.03]">
+                  <td className="py-2.5 px-3 text-[#d4af37]">{gk.knight_id}</td>
+                  <td className="py-2.5 px-3 font-sans">
+                    <span className="font-medium text-white">{gk.name}</span>
+                    <span className="text-neutral-500"> · {gk.role}</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-neutral-300">{gk.logic_framework}</td>
+                  <td className="py-2.5 px-3 text-emerald-400">{gk.skill_graph_tier}</td>
+                  <td className="py-2.5 px-3 text-sky-300">{gk.avatarClass}</td>
+                  <td className="py-2.5 px-3 text-neutral-400">{gk.escalation_high_priority}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

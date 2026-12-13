@@ -11,6 +11,9 @@ import {
   attachGeminiLiveWebSockets,
   registerGeminiSuiteRoutes,
 } from './src/server/geminiSuiteRoutes.ts';
+import { registerWorldTreeBrainRoutes } from './src/server/worldTreeBrainRoutes.ts';
+import { registerVoiceCitadelRoutes } from './src/server/voiceCitadelRoutes.ts';
+import { registerEmpireTenantRoutes } from './src/server/empireTenantRoutes.ts';
 import {
   ALL_WORKSPACE_SECTIONS,
   CANONICAL_DOCS,
@@ -1243,6 +1246,24 @@ function sanitizeNodeShellConfig(
       ? Math.min(1, Math.max(0.15, Number(rawAvatar.auraIntensity.toFixed(2))))
       : base.avatar.auraIntensity;
 
+  const allowedAvatarClasses = new Set(['Knight_Cyber', 'Knight_Arcane', 'Knight_Data']);
+  const allowedArchetypes = new Set([
+    'GOTHIC_OBSIDIAN',
+    'CYBER_ARTHURIAN',
+    'SOLAR_PALADIN',
+    'DAMASCUS_CRUSADER',
+    'SHADOW_TEMPLAR',
+    'ROYAL_VALOROUS',
+  ]);
+  const avatarClassCandidate =
+    typeof rawAvatar.avatarClass === 'string' && allowedAvatarClasses.has(rawAvatar.avatarClass)
+      ? (rawAvatar.avatarClass as NodeShellConfig['avatar']['avatarClass'])
+      : base.avatar.avatarClass;
+  const archetypeCandidate =
+    typeof rawAvatar.archetypeId === 'string' && allowedArchetypes.has(rawAvatar.archetypeId)
+      ? (rawAvatar.archetypeId as NodeShellConfig['avatar']['archetypeId'])
+      : base.avatar.archetypeId;
+
   return {
     profileId: sanitizeText(raw.profileId, base.profileId, 48),
     ownerName: sanitizeText(raw.ownerName, base.ownerName, 64),
@@ -1260,7 +1281,50 @@ function sanitizeNodeShellConfig(
       helmStyle: helmCandidate,
       coreColor: coreCandidate,
       auraIntensity: auraNum,
-      emblemCode: sanitizeText(rawAvatar.emblemCode, base.avatar.emblemCode, 8).toUpperCase(),
+      emblemCode: sanitizeText(rawAvatar.emblemCode, base.avatar.emblemCode, 12).toUpperCase(),
+      ...(archetypeCandidate ? { archetypeId: archetypeCandidate } : {}),
+      ...(avatarClassCandidate ? { avatarClass: avatarClassCandidate } : {}),
+      ...(typeof rawAvatar.sigil === 'string'
+        ? { sigil: sanitizeText(rawAvatar.sigil, base.avatar.sigil || '', 24) }
+        : base.avatar.sigil
+          ? { sigil: base.avatar.sigil }
+          : {}),
+      ...(typeof rawAvatar.visor === 'string'
+        ? { visor: sanitizeText(rawAvatar.visor, base.avatar.visor || '', 24) }
+        : base.avatar.visor
+          ? { visor: base.avatar.visor }
+          : {}),
+      ...(typeof rawAvatar.kineticDef === 'number' && Number.isFinite(rawAvatar.kineticDef)
+        ? { kineticDef: Math.min(100, Math.max(0, Math.round(rawAvatar.kineticDef))) }
+        : base.avatar.kineticDef !== undefined
+          ? { kineticDef: base.avatar.kineticDef }
+          : {}),
+      ...(typeof rawAvatar.elementalRes === 'number' && Number.isFinite(rawAvatar.elementalRes)
+        ? { elementalRes: Math.min(100, Math.max(0, Math.round(rawAvatar.elementalRes))) }
+        : base.avatar.elementalRes !== undefined
+          ? { elementalRes: base.avatar.elementalRes }
+          : {}),
+      ...(typeof rawAvatar.weightKg === 'number' && Number.isFinite(rawAvatar.weightKg)
+        ? { weightKg: Math.min(100, Math.max(1, Math.round(rawAvatar.weightKg))) }
+        : base.avatar.weightKg !== undefined
+          ? { weightKg: base.avatar.weightKg }
+          : {}),
+      ...(typeof rawAvatar.enchantment === 'string'
+        ? { enchantment: sanitizeText(rawAvatar.enchantment, base.avatar.enchantment || '', 64) }
+        : base.avatar.enchantment
+          ? { enchantment: base.avatar.enchantment }
+          : {}),
+      ...(typeof rawAvatar.provenanceHash === 'string'
+        ? {
+            provenanceHash: sanitizeText(
+              rawAvatar.provenanceHash,
+              base.avatar.provenanceHash || '',
+              48,
+            ),
+          }
+        : base.avatar.provenanceHash
+          ? { provenanceHash: base.avatar.provenanceHash }
+          : {}),
     },
     updatedAt: new Date().toISOString(),
   };
@@ -1843,7 +1907,10 @@ let latestHarnessReport: ContractHarnessReport = runContractHarness();
 function buildSnapshot(): EcosystemSnapshot {
   pruneExpiredAuthState();
   const hypervisor = getHypervisorMetrics();
-  const workingSetMb = hypervisor.rssMb;
+  const activeCartridgeRam = Array.from(cartridges.values())
+    .filter((c) => c.status === 'ACTIVE')
+    .reduce((sum, c) => sum + c.ramFootprintMb, 0);
+  const workingSetMb = Math.min(4096, Math.round(hypervisor.rssMb * 0.6) + activeCartridgeRam);
 
   return {
     sequence: eventSequence,
@@ -2314,11 +2381,24 @@ async function startServer() {
       return;
     }
 
-    const requiresLease = cart.riskTier === 'L4' || cart.riskTier === 'L5' || cart.status === 'LOCKED';
+    if (cart.pinned && cart.status === 'ACTIVE') {
+      res.status(400).json({
+        error: `${cart.name} (${cart.slotCode || cart.code}) is a pinned core kernel cartridge and cannot be ejected.`,
+      });
+      return;
+    }
+
+    const isPillarEject = cart.kind === 'pillar' && cart.status === 'ACTIVE';
+    const isEnterpriseProtected =
+      cart.kind !== 'pillar' &&
+      (cart.riskTier === 'L4' || cart.riskTier === 'L5' || cart.status === 'LOCKED');
+    const requiresLease = isPillarEject || isEnterpriseProtected;
     const session = extractVerifiedLease(req);
     if (requiresLease && !session) {
       res.status(401).json({
-        error: `Sovereign Bio-Auth Lease required to unlock or toggle ${cart.name} (${cart.riskTier}).`,
+        error: isPillarEject
+          ? `Excalibur Bio-Auth Lease required to eject Pillar Cartridge ${cart.name} (${cart.slotCode || cart.code}).`
+          : `Sovereign Bio-Auth Lease required to unlock or toggle ${cart.name} (${cart.riskTier}).`,
         stepUpRequired: true,
       });
       return;
@@ -2328,12 +2408,12 @@ async function startServer() {
     const receipt = appendReceipt({
       tenant: 'camelot-core',
       actor: session?.operator || 'Arthur',
-      action: cart.status === 'ACTIVE' ? 'CARTRIDGE_MOUNTED' : 'CARTRIDGE_STANDBY',
+      action: cart.status === 'ACTIVE' ? 'CARTRIDGE_MOUNTED' : 'CARTRIDGE_EJECTED',
       path: `/api/cartridges/${id}/toggle`,
       status: 'SUCCESS',
       durationMs: Date.now() - start,
-      summary: `${cart.status === 'ACTIVE' ? 'Mounted' : 'Set standby for'} cartridge ${cart.name} (${cart.code})`,
-      payload: { id, status: cart.status, riskTier: cart.riskTier },
+      summary: `${cart.status === 'ACTIVE' ? 'Mounted' : 'Ejected to standby'} ${cart.kind === 'pillar' ? 'Pillar Cartridge' : 'cartridge'} ${cart.name} (${cart.slotCode || cart.code})`,
+      payload: { id, kind: cart.kind ?? 'enterprise', status: cart.status, riskTier: cart.riskTier },
     });
     broadcastProjection('CARTRIDGE_UPDATED');
     res.json({ cartridge: cart, receipt });
@@ -9053,6 +9133,57 @@ Rules:
       payload: input.payload ?? {},
     }),
   );
+
+  // --- MULTI-TENANT 7-LEVEL WORLD TREE CLOUD-BRAIN & PER-NODE LOCAL HOSTING ---
+  registerWorldTreeBrainRoutes(app, {
+    extractVerifiedLease,
+    getNodes: () => Array.from(nodes.values()),
+    getAuthorityEpoch: () => authorityEpoch,
+    appendReceipt: (input) =>
+      appendReceipt({
+        ...input,
+        payload: input.payload ?? {},
+      }),
+    broadcastProjection,
+  });
+
+  // --- VOICE CITADEL & MULTIVOICE ROUTER PILLAR CARTRIDGE (SLOT-07) ---
+  registerVoiceCitadelRoutes(app, {
+    extractVerifiedLease,
+    syncAvatarToNodeShell: (avatar) => {
+      activeNodeShell = {
+        ...activeNodeShell,
+        avatar: { ...avatar },
+        updatedAt: new Date().toISOString(),
+      };
+    },
+    appendReceipt: (input) =>
+      appendReceipt({
+        ...input,
+        payload: input.payload ?? {},
+      }),
+    broadcastProjection,
+  });
+
+  // --- BIFROST BRIDGE + TAILSCALE EMPIRICAL LOCAL EMPIRE TENANT ARCHITECTURE ---
+  registerEmpireTenantRoutes(app, {
+    getAuthorityEpoch: () => authorityEpoch,
+    signPayload: (payload: string) =>
+      crypto.sign(null, Buffer.from(payload, 'utf8'), EPOCH_KEYPAIR.privateKey).toString('hex'),
+    appendReceipt: (input) =>
+      appendReceipt({
+        tenant:
+          typeof input.payload?.tenantId === 'string' ? input.payload.tenantId : 'arch-sovereign',
+        actor: input.actor,
+        action: input.action,
+        path: input.path,
+        status: 'SUCCESS',
+        durationMs: 2,
+        summary: input.summary,
+        payload: input.payload ?? {},
+      }),
+    broadcastProjection: () => broadcastProjection('empire_tenant_update'),
+  });
 
   // --- FRONTEND SERVING ---
   if (process.env.NODE_ENV !== 'production') {

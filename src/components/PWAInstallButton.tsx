@@ -16,9 +16,9 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#080b10] bg-[#d4af37] hover:bg-[#e1be4d] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[#080b10] bg-[#d4af37] hover:bg-[#e1be4d] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5" />
+        <Download className="w-3 h-3" />
         Install App
       </button>
     );
@@ -29,9 +29,9 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => setShowGuide(true)}
-        className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 border border-white/15 hover:border-[#d4af37]/60 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-neutral-200 border border-white/15 hover:border-[#d4af37]/60 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5 text-[#d4af37]" />
+        <Download className="w-3 h-3 text-[#d4af37]" />
         {isIOS ? 'Install on iOS' : 'Install PWA'}
       </button>
 

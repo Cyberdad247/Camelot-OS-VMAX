@@ -1,5 +1,18 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, AudioLines, Compass, Layers, Search, Server, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  AudioLines,
+  Building2,
+  Compass,
+  Filter,
+  HardDrive,
+  Layers,
+  Lock,
+  Search,
+  Server,
+  Shield,
+  Sparkles,
+} from 'lucide-react';
 import type {
   ArmorAlloyId,
   CoreColorId,
@@ -9,6 +22,10 @@ import type {
   SwarmKnight,
   VoicePersonaId,
   WorkspaceSectionId,
+  WorldTreeCloudBrainPayload,
+  WorldTreeIsolationPolicy,
+  WorldTreeNodeHost,
+  WorldTreeTenantSummary,
 } from '../shared/types.ts';
 import { KnightProfileCard } from './KnightProfileCard.tsx';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
@@ -17,6 +34,7 @@ interface WorldTreeViewProps {
   snapshot: EcosystemSnapshot;
   onNavigate: (view: WorkspaceSectionId) => void;
   onRefresh?: () => Promise<void>;
+  onOpenWorldTreeBrain?: (tenantId?: string, nodeId?: string) => void;
 }
 
 const DIVISIONS: Array<'All' | KnightDivision> = [
@@ -107,12 +125,123 @@ function mapKnightToForgeSpec(knight: SwarmKnight): {
   };
 }
 
-export function WorldTreeView({ snapshot, onNavigate, onRefresh }: WorldTreeViewProps) {
+function computeBoundaryDigest(slug: string, epoch: number, policy: string): string {
+  const input = `${slug}:epoch-${epoch}:${policy}`;
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const hex1 = (h >>> 0).toString(16).padStart(8, '0');
+  const hex2 = ((h ^ 0x9e3779b9) >>> 0).toString(16).padStart(8, '0');
+  return `ctx-${hex1}${hex2.slice(0, 4)}`;
+}
+
+function formatIsolationLabel(policy: WorldTreeIsolationPolicy): { label: string; cls: string } {
+  switch (policy) {
+    case 'AIR_GAPPED':
+      return { label: 'Air-Gapped Local', cls: 'text-amber-300' };
+    case 'STRICT_LOCAL':
+      return { label: 'Strict Local', cls: 'text-emerald-400' };
+    default:
+      return { label: 'Hybrid Twin-Brain', cls: 'text-sky-300' };
+  }
+}
+
+export function WorldTreeView({
+  snapshot,
+  onNavigate,
+  onRefresh,
+  onOpenWorldTreeBrain,
+}: WorldTreeViewProps) {
   const [division, setDivision] = useState<'All' | KnightDivision>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedKnightId, setSelectedKnightId] = useState<string>(snapshot.knights[0]?.id ?? 'anya');
   const [projectionMode, setProjectionMode] = useState<'cards' | 'spatial' | 'matrix'>('cards');
   const [forgingId, setForgingId] = useState<string | null>(null);
+
+  // Tenant Cryptographic Boundary Isolation State
+  const [tenants, setTenants] = useState<WorldTreeTenantSummary[]>([]);
+  const [nodeHosts, setNodeHosts] = useState<WorldTreeNodeHost[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string>('all');
+  const [policyFilter, setPolicyFilter] = useState<'ALL' | WorldTreeIsolationPolicy>('ALL');
+  const [strictBoundaryOnly, setStrictBoundaryOnly] = useState<boolean>(true);
+  const [boundaryLoading, setBoundaryLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadBoundaries = async () => {
+      try {
+        const res = await fetch('/api/worldtree-brain/state');
+        if (!res.ok) return;
+        const data = (await res.json()) as WorldTreeCloudBrainPayload;
+        if (active) {
+          setTenants(data.tenants ?? []);
+          setNodeHosts(data.nodeHosts ?? []);
+        }
+      } catch {
+        // retain previous boundary state on transient offline condition
+      } finally {
+        if (active) setBoundaryLoading(false);
+      }
+    };
+    void loadBoundaries();
+    return () => {
+      active = false;
+    };
+  }, [snapshot.nodes.length, snapshot.sequence]);
+
+  const filteredTenants = useMemo(() => {
+    if (policyFilter === 'ALL') return tenants;
+    return tenants.filter((t) => t.isolationPolicy === policyFilter);
+  }, [tenants, policyFilter]);
+
+  const activeTenantBoundary = useMemo(
+    () => (selectedTenantId === 'all' ? null : tenants.find((t) => t.id === selectedTenantId) ?? null),
+    [tenants, selectedTenantId],
+  );
+
+  // Keep selectedTenantId valid when policyFilter narrows the tenant list
+  useEffect(() => {
+    if (selectedTenantId !== 'all' && !filteredTenants.some((t) => t.id === selectedTenantId)) {
+      setSelectedTenantId('all');
+    }
+  }, [filteredTenants, selectedTenantId]);
+
+  const boundaryNodes = useMemo(() => {
+    const liveNodeMap = new Map(snapshot.nodes.map((n) => [n.id, n]));
+    const allowedTenantIds = new Set(filteredTenants.map((t) => t.id));
+
+    return nodeHosts
+      .map((nh) => {
+        const live = liveNodeMap.get(nh.nodeId);
+        const inBoundary = activeTenantBoundary
+          ? nh.hostedTenantIds.includes(activeTenantBoundary.id)
+          : policyFilter === 'ALL'
+            ? true
+            : nh.hostedTenantIds.some((tid) => allowedTenantIds.has(tid));
+        const isPrimary = activeTenantBoundary
+          ? activeTenantBoundary.primaryNodeId === nh.nodeId
+          : false;
+        const replicatedEpoch = activeTenantBoundary
+          ? nh.replicatedEpochs[activeTenantBoundary.id]
+          : undefined;
+        return {
+          ...nh,
+          liveLoad: live?.load ?? null,
+          liveStatus: live?.status ?? nh.hostStatus,
+          inBoundary,
+          isPrimary,
+          replicatedEpoch,
+        };
+      })
+      .filter((entry) => (strictBoundaryOnly ? entry.inBoundary : true));
+  }, [nodeHosts, snapshot.nodes, activeTenantBoundary, policyFilter, filteredTenants, strictBoundaryOnly]);
+
+  const inBoundaryNodeCount = useMemo(
+    () => boundaryNodes.filter((n) => n.inBoundary).length,
+    [boundaryNodes],
+  );
 
   const filteredKnights = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -188,12 +317,27 @@ export function WorldTreeView({ snapshot, onNavigate, onRefresh }: WorldTreeView
         }
         actions={
           <>
+            {onOpenWorldTreeBrain && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenWorldTreeBrain(
+                    activeTenantBoundary?.id,
+                    activeTenantBoundary?.primaryNodeId,
+                  )
+                }
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#d4af37] hover:bg-[#e5c158] text-[#080b10] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Layers className="w-4 h-4" />
+                7-Level World Tree Brain
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('forge')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#d4af37] hover:bg-[#e5c158] text-[#080b10] transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-mono uppercase tracking-wider border border-white/20 bg-[#080b10]/85 hover:border-[#d4af37]/60 text-white transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 text-[#d4af37]" />
               Open 3D Knight Forge
             </button>
             <button
@@ -248,6 +392,278 @@ export function WorldTreeView({ snapshot, onNavigate, onRefresh }: WorldTreeView
           <div className="mt-1 text-xs font-mono text-neutral-500 tabular-nums">
             {ramPct}% of {snapshot.hub.ramCeilingMb} MB ceiling
           </div>
+        </div>
+      </section>
+
+      {/* Tenant Cryptographic Boundary Isolation Switcher & Isolated Node Matrix */}
+      <section
+        aria-label="Tenant Cryptographic Boundary Isolation"
+        className="border border-white/10 bg-[#0d1219] divide-y divide-white/10"
+      >
+        <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-[#d4af37]">
+              <span className="inline-flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span>Tenant Cryptographic Boundary</span>
+              </span>
+              {activeTenantBoundary ? (
+                <>
+                  <span className="text-neutral-600" aria-hidden="true">·</span>
+                  <span className="text-neutral-300 tabular-nums">
+                    {computeBoundaryDigest(
+                      activeTenantBoundary.slug,
+                      activeTenantBoundary.authorityEpoch,
+                      activeTenantBoundary.isolationPolicy,
+                    )}
+                  </span>
+                  <span className="text-neutral-600" aria-hidden="true">·</span>
+                  <span className={formatIsolationLabel(activeTenantBoundary.isolationPolicy).cls}>
+                    {formatIsolationLabel(activeTenantBoundary.isolationPolicy).label}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-neutral-600" aria-hidden="true">·</span>
+                  <span className="text-neutral-400">Global Multi-Tenant Mesh</span>
+                </>
+              )}
+            </div>
+            <h2 className="font-display text-base font-semibold text-white">
+              {activeTenantBoundary
+                ? `Isolated Boundary: ${activeTenantBoundary.name}`
+                : 'Node Fleet & Tenant Isolation Matrix'}
+            </h2>
+          </div>
+
+          {/* Filter Dropdowns & Strict Boundary Toggle */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex items-center gap-2 bg-[#080b10] border border-white/15 px-2.5 py-1.5 text-xs">
+              <Building2 className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+              <span className="text-neutral-400 sr-only">Tenant Boundary Filter</span>
+              <select
+                aria-label="Filter nodes by tenant cryptographic boundary"
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                className="bg-transparent text-xs font-medium text-white focus:outline-none cursor-pointer"
+              >
+                <option value="all" className="bg-[#080b10]">
+                  All Tenants ({filteredTenants.length})
+                </option>
+                {filteredTenants.map((t) => (
+                  <option key={t.id} value={t.id} className="bg-[#080b10]">
+                    {t.name} · {t.slug}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="inline-flex items-center gap-2 bg-[#080b10] border border-white/15 px-2.5 py-1.5 text-xs">
+              <Filter className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+              <span className="text-neutral-400 sr-only">Isolation Policy Filter</span>
+              <select
+                aria-label="Filter by tenant isolation policy"
+                value={policyFilter}
+                onChange={(e) =>
+                  setPolicyFilter(e.target.value as 'ALL' | WorldTreeIsolationPolicy)
+                }
+                className="bg-transparent text-xs font-medium text-neutral-200 focus:outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#080b10]">
+                  All Policies
+                </option>
+                <option value="HYBRID_NOTEBOOKLM" className="bg-[#080b10]">
+                  Hybrid Twin-Brain
+                </option>
+                <option value="STRICT_LOCAL" className="bg-[#080b10]">
+                  Strict Local
+                </option>
+                <option value="AIR_GAPPED" className="bg-[#080b10]">
+                  Air-Gapped Local
+                </option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setStrictBoundaryOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                strictBoundaryOnly
+                  ? 'border-emerald-500/45 bg-emerald-950/30 text-emerald-300'
+                  : 'border-white/15 bg-[#080b10] text-neutral-300 hover:border-white/30'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              {strictBoundaryOnly ? 'Strict Isolation: On' : 'Showing Out-of-Boundary'}
+            </button>
+          </div>
+        </div>
+
+        {/* Quick-Switch Tenant Cryptographic Boundary Strip */}
+        <div className="px-5 py-3 bg-[#0a0e15] flex flex-wrap items-center justify-between gap-3">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="tablist"
+            aria-label="Quick Switch Tenant Boundary"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedTenantId === 'all'}
+              onClick={() => setSelectedTenantId('all')}
+              className={`px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                selectedTenantId === 'all'
+                  ? 'bg-[#121924] text-white border-[#d4af37]/60'
+                  : 'bg-[#080b10] text-neutral-400 border-white/10 hover:text-white'
+              }`}
+            >
+              All Boundaries ({nodeHosts.length} Nodes)
+            </button>
+            {filteredTenants.map((tenant) => {
+              const active = selectedTenantId === tenant.id;
+              const hostedCount = nodeHosts.filter((nh) =>
+                nh.hostedTenantIds.includes(tenant.id),
+              ).length;
+              return (
+                <button
+                  key={tenant.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedTenantId(tenant.id)}
+                  className={`px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                    active
+                      ? 'bg-[#121924] text-white border-[#d4af37]/60'
+                      : 'bg-[#080b10] text-neutral-400 border-white/10 hover:text-white'
+                  }`}
+                >
+                  {tenant.name} ({hostedCount})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="text-xs font-mono text-neutral-400 tabular-nums">
+            {inBoundaryNodeCount} of {nodeHosts.length} nodes inside boundary
+            {activeTenantBoundary
+              ? ` · Quota ${activeTenantBoundary.ramQuotaMb} MB · Epoch ${activeTenantBoundary.authorityEpoch}`
+              : ''}
+          </div>
+        </div>
+
+        {/* Isolated Nodes Grid */}
+        <div className="p-5">
+          {boundaryLoading && nodeHosts.length === 0 ? (
+            <div className="py-6 text-xs font-mono text-neutral-400">
+              Resolving tenant cryptographic boundaries and local node replicas…
+            </div>
+          ) : boundaryNodes.length === 0 ? (
+            <div className="py-8 text-center space-y-2">
+              <div className="text-sm text-neutral-300">
+                No local host nodes match this cryptographic boundary filter.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTenantId('all');
+                  setPolicyFilter('ALL');
+                  setStrictBoundaryOnly(false);
+                }}
+                className="px-3 py-1.5 text-xs font-medium bg-[#121924] border border-white/15 text-white hover:border-[#d4af37]/50 cursor-pointer"
+              >
+                Reset Boundary Filters
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {boundaryNodes.map((node) => {
+                const statusCls =
+                  node.hostStatus === 'AIR_GAPPED'
+                    ? 'text-amber-300'
+                    : node.hostStatus === 'HOSTING'
+                      ? 'text-emerald-400'
+                      : 'text-neutral-400';
+
+                return (
+                  <article
+                    key={node.nodeId}
+                    className={`border p-4 flex flex-col justify-between gap-3 transition-colors ${
+                      node.inBoundary
+                        ? 'border-white/15 bg-[#080b10]'
+                        : 'border-white/5 bg-[#080b10]/50 opacity-55'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 text-neutral-300">
+                          <HardDrive className="w-3.5 h-3.5 text-[#d4af37]" />
+                          {node.nodeIp}:{node.localPort}
+                        </span>
+                        <span className={statusCls}>
+                          {node.hostStatus.replace('_', ' ')}
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="text-sm font-semibold text-white flex items-center justify-between gap-2">
+                          <span className="truncate">{node.nodeName}</span>
+                          {node.isPrimary && (
+                            <span className="text-[11px] font-mono text-[#d4af37] shrink-0">
+                              Primary
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-neutral-400 mt-0.5">{node.nodeRole}</div>
+                      </div>
+
+                      <div className="text-[11px] font-mono text-neutral-400 space-y-1 tabular-nums pt-2 border-t border-white/10">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Boundary Access</span>
+                          <span className={node.inBoundary ? 'text-emerald-400' : 'text-rose-400'}>
+                            {node.inBoundary ? 'Verified Member' : 'Out-of-Boundary'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Local Endpoint</span>
+                          <span className="text-neutral-300 truncate">{node.localEndpoint}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Replica / Load</span>
+                          <span>
+                            {node.replicatedEpoch !== undefined
+                              ? `Epoch ${node.replicatedEpoch}`
+                              : `${node.hostedTenantIds.length} Tenants`}{' '}
+                            · {node.liveLoad !== null ? `${node.liveLoad}%` : `${node.storageUsedMb} MB`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 text-xs">
+                      <span className="font-mono text-[11px] text-neutral-500 truncate">
+                        {node.syncMode.replace(/_/g, ' ')}
+                      </span>
+                      {onOpenWorldTreeBrain && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenWorldTreeBrain(
+                              activeTenantBoundary?.id ?? node.hostedTenantIds[0] ?? 'camelot-core',
+                              node.nodeId,
+                            )
+                          }
+                          className="inline-flex items-center gap-1 font-mono text-xs text-[#d4af37] hover:underline whitespace-nowrap cursor-pointer"
+                        >
+                          Open Node Tree
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

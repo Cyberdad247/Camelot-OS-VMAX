@@ -79,19 +79,38 @@ function readFileAsBase64(file: File): Promise<string> {
 interface LiveCommsAudioPanelProps {
   mode: LiveCommsMode;
   onRefresh: () => void;
+  initialPersona?: string;
+  initialVoiceName?: string;
+  moodLabel?: string;
+  prosodyDirective?: string;
 }
 
-export const LiveCommsAudioPanel: React.FC<LiveCommsAudioPanelProps> = ({ mode, onRefresh }) => {
+export const LiveCommsAudioPanel: React.FC<LiveCommsAudioPanelProps> = ({
+  mode,
+  onRefresh,
+  initialPersona,
+  initialVoiceName,
+  moodLabel,
+  prosodyDirective,
+}) => {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Voice & Translate config
-  const [persona, setPersona] = useState('Merlin');
-  const [voiceName, setVoiceName] = useState('Fenrir');
+  const [persona, setPersona] = useState(initialPersona || 'Merlin');
+  const [voiceName, setVoiceName] = useState(initialVoiceName || 'Fenrir');
   const [targetLang, setTargetLang] = useState('es');
   const [translateVoice, setTranslateVoice] = useState('mirror');
+
+  useEffect(() => {
+    if (initialPersona && !connected) setPersona(initialPersona);
+  }, [initialPersona, connected]);
+
+  useEffect(() => {
+    if (initialVoiceName && !connected) setVoiceName(initialVoiceName);
+  }, [initialVoiceName, connected]);
 
   // Live transcripts
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
@@ -244,6 +263,8 @@ export const LiveCommsAudioPanel: React.FC<LiveCommsAudioPanelProps> = ({ mode, 
         wsPath = '/ws/live-voice';
         params.set('voice', voiceName);
         params.set('persona', persona);
+        if (moodLabel) params.set('mood', moodLabel);
+        if (prosodyDirective) params.set('directive', prosodyDirective.slice(0, 420));
       } else if (mode === 'live_translate') {
         wsPath = '/ws/live-translate';
         params.set('targetLang', targetLang);
@@ -452,6 +473,10 @@ export const LiveCommsAudioPanel: React.FC<LiveCommsAudioPanelProps> = ({ mode, 
                     <option value="Arthur">King Arthur (Authority)</option>
                     <option value="Anya">Anya (Intent Compiler)</option>
                     <option value="Heimdall">Heimdall (Perimeter)</option>
+                    {initialPersona &&
+                      !['Merlin', 'Arthur', 'Anya', 'Heimdall'].includes(initialPersona) && (
+                        <option value={initialPersona}>{initialPersona} (Citadel Sync)</option>
+                      )}
                   </select>
                 </label>
                 <label className="space-y-1 text-xs text-neutral-400">

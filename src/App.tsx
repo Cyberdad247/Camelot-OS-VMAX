@@ -8,12 +8,9 @@ import {
   FolderTree,
   Gamepad2,
   GitBranch,
-  Globe,
   Layers,
   LayoutDashboard,
-  Menu,
   Network,
-  QrCode,
   Server,
   Shield,
   SlidersHorizontal,
@@ -22,7 +19,12 @@ import {
 } from 'lucide-react';
 import type {
   AccentThemeId,
+  CartridgeId,
+  CartridgeMetadata,
   EcosystemSnapshot,
+  EmpireTenantDirectoryItem,
+  EmpireTenantProfile,
+  EmpireTenantSession,
   SovereignClientSession,
   WorkspaceSectionId,
 } from './shared/types.ts';
@@ -39,12 +41,23 @@ import { MultivoiceMerlinView } from './components/MultivoiceMerlinView.tsx';
 import { PortfolioAdminHubView } from './components/PortfolioAdminHubView.tsx';
 import { PublicPortfolioView } from './components/PublicPortfolioView.tsx';
 import { IcmWorkspaceHubView } from './components/IcmWorkspaceHubView.tsx';
+import { TailscaleEmpireCartridgeView } from './components/TailscaleEmpireCartridgeView.tsx';
+import { AvatarKnightCarouselCartridgeView } from './components/AvatarKnightCarouselCartridgeView.tsx';
+import { WatchtowerCartridgeView } from './components/WatchtowerCartridgeView.tsx';
+import { EmpireTenantLoginModal } from './components/EmpireTenantLoginModal.tsx';
 import { CreativeMediaStudioView } from './components/CreativeMediaStudioView.tsx';
 import { CitadelDefender3DView } from './components/CitadelDefender3DView.tsx';
 import { GeminiIntelligenceHubView } from './components/GeminiIntelligenceHubView.tsx';
-import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
-import { BRAND_LOGO_IMG, CITADEL_BG_IMG, CROWN_FAVICON_IMG } from './assets/brandAssets.ts';
+import { CommandPaletteModal } from './components/CommandPaletteModal.tsx';
+import {
+  PwaBottomDock,
+  PwaCompactDrawer,
+  PwaSidebarRail,
+  PwaTopHeader,
+} from './components/PwaShellNav.tsx';
+import { useDisplayProfile } from './hooks/useDisplayProfile.ts';
+import { CITADEL_BG_IMG } from './assets/brandAssets.ts';
 
 interface ViewMeta {
   id: WorkspaceSectionId;
@@ -56,9 +69,27 @@ interface ViewMeta {
 const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
   icm: {
     id: 'icm',
-    label: 'ICM Folder Hub',
-    section: 'AGENTS.md · Stages · Walk Test',
+    label: 'ICM File Hub',
+    section: 'Pure File-Sharing ICM · AGENTS.md · Shelves',
     icon: FolderTree,
+  },
+  empire: {
+    id: 'empire',
+    label: 'Tailscale Empire',
+    section: 'Local OS Node · Bifrost Bridge · Edge',
+    icon: Network,
+  },
+  knights: {
+    id: 'knights',
+    label: 'Knight Carousel',
+    section: 'Avatar Knight Creation & Selection',
+    icon: Sparkles,
+  },
+  watchtower: {
+    id: 'watchtower',
+    label: 'Defense Watchtower',
+    section: 'Zero-Trust Tailscale ACL · Sweeps · Lockdown',
+    icon: Shield,
   },
   portfolio: {
     id: 'portfolio',
@@ -92,8 +123,8 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
   },
   voice: {
     id: 'voice',
-    label: 'Voice & Live Comms',
-    section: 'TTS · Live Voice · Translate · Transcribe',
+    label: 'Voice Citadel & Router',
+    section: 'Knights · Zonos · Pipecat · Live',
     icon: AudioLines,
   },
   excalibur: {
@@ -148,6 +179,11 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
 
 interface NavPillar {
   id: string;
+  cartridgeId: string;
+  slotCode: string;
+  layerCode?: string;
+  group: 'core' | 'cartridge';
+  pinned: boolean;
   label: string;
   caption: string;
   icon: typeof Network;
@@ -157,45 +193,107 @@ interface NavPillar {
 const NAV_PILLARS: NavPillar[] = [
   {
     id: 'pillar_icm',
-    label: 'ICM Folder Hub',
-    caption: 'AGENTS.md · Stages · Walk Test',
-    icon: FolderTree,
-    views: ['icm'],
-  },
-  {
-    id: 'pillar_portfolio',
-    label: 'Portfolio & Brand',
-    caption: 'Showcase · Leads · Payments',
-    icon: LayoutDashboard,
-    views: ['portfolio'],
+    cartridgeId: 'pillar-icm',
+    slotCode: 'SLOT-01',
+    layerCode: 'L1',
+    group: 'core',
+    pinned: true,
+    label: 'L1 — Empire & ICM Hub',
+    caption: 'Tailscale Triad · File-Sharing ICM',
+    icon: Network,
+    views: ['empire'],
   },
   {
     id: 'pillar_knights',
-    label: 'Knights & 3D Studio',
-    caption: 'Tree · 3D · Media · Worlds · Live',
+    cartridgeId: 'pillar-knights',
+    slotCode: 'SLOT-03',
+    layerCode: 'L2',
+    group: 'core',
+    pinned: false,
+    label: 'L2 — Kinetic Forge',
+    caption: 'Tree · 3D Forge · Media · Worlds',
     icon: Sparkles,
-    views: ['worldtree', 'forge', 'media', 'citadel3d', 'voice'],
+    views: ['worldtree', 'forge', 'media', 'citadel3d'],
+  },
+  {
+    id: 'pillar_vault',
+    cartridgeId: 'pillar-vault',
+    slotCode: 'SLOT-06',
+    layerCode: 'L3',
+    group: 'core',
+    pinned: false,
+    label: 'L3 — Memory & CloudBrain',
+    caption: 'NotebookLM · Vault · Gemini · KBA',
+    icon: Layers,
+    views: ['cloudbrain', 'vault', 'intelligence', 'kba'],
+  },
+  {
+    id: 'pillar_compute',
+    cartridgeId: 'pillar-compute',
+    slotCode: 'SLOT-05',
+    layerCode: 'L4',
+    group: 'core',
+    pinned: false,
+    label: 'L4 — Control Plane',
+    caption: 'Bifrost · Colab GPU · Node Shell',
+    icon: Server,
+    views: ['bifrost', 'vps', 'shell'],
   },
   {
     id: 'pillar_excalibur',
-    label: 'Excalibur Command',
-    caption: 'Defense · ARTEX · Bio-Auth · Forge',
+    cartridgeId: 'pillar-excalibur',
+    slotCode: 'SLOT-04',
+    layerCode: 'L5',
+    group: 'core',
+    pinned: true,
+    label: 'L5 — Excalibur Gate',
+    caption: 'Defense · ARTEX · World Tree · Gate',
     icon: Shield,
     views: ['excalibur'],
   },
   {
-    id: 'pillar_compute',
-    label: 'Compute & Mesh',
-    caption: 'Colab GPU · Bifrost · Shell',
-    icon: Server,
-    views: ['vps', 'bifrost', 'shell'],
+    id: 'pillar_watchtower',
+    cartridgeId: 'pillar-watchtower',
+    slotCode: 'SLOT-10',
+    group: 'cartridge',
+    pinned: true,
+    label: 'Defense Watchtower',
+    caption: 'Zero-Trust ACL · Sweeps · Lockdown',
+    icon: Shield,
+    views: ['watchtower'],
   },
   {
-    id: 'pillar_vault',
-    label: 'Vault & Memory',
-    caption: 'Gemini Hub · Vault · KBA · Cloud',
-    icon: Layers,
-    views: ['intelligence', 'vault', 'kba', 'cloudbrain'],
+    id: 'pillar_knight_carousel',
+    cartridgeId: 'pillar-knight-carousel',
+    slotCode: 'SLOT-09',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Knight Carousel',
+    caption: 'Avatar Creation & Selection',
+    icon: Sparkles,
+    views: ['knights'],
+  },
+  {
+    id: 'pillar_voice_citadel',
+    cartridgeId: 'pillar-voice-citadel',
+    slotCode: 'SLOT-07',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Voice Citadel',
+    caption: 'Knights · Zonos · Pipecat · Live',
+    icon: AudioLines,
+    views: ['voice'],
+  },
+  {
+    id: 'pillar_portfolio',
+    cartridgeId: 'pillar-portfolio',
+    slotCode: 'SLOT-02',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Portfolio CMS',
+    caption: 'Showcase · Leads · Payments',
+    icon: LayoutDashboard,
+    views: ['portfolio'],
   },
 ];
 
@@ -211,10 +309,82 @@ export default function App() {
   const [shellMode, setShellMode] = useState<'admin' | 'public'>('admin');
   const [shellFading, setShellFading] = useState(false);
   const shellTimerRef = useRef<number | null>(null);
-  const [activeView, setActiveView] = useState<WorkspaceSectionId>('icm');
+  const [activeView, setActiveView] = useState<WorkspaceSectionId>('empire');
+  const [empireSession, setEmpireSession] = useState<EmpireTenantSession | null>(null);
+  const [empireDirectory, setEmpireDirectory] = useState<EmpireTenantDirectoryItem[]>([]);
+  const [gateSecretRequired, setGateSecretRequired] = useState(false);
+  const [tenantLoginOpen, setTenantLoginOpen] = useState(false);
+  const [selectedEmpireNodeId, setSelectedEmpireNodeId] = useState<string>('cybertronia');
+
+  const handleAuthenticatedEmpire = useCallback(
+    (session: EmpireTenantSession, updatedDirectory?: EmpireTenantDirectoryItem[]) => {
+      setEmpireSession(session);
+      if (updatedDirectory) {
+        setEmpireDirectory(updatedDirectory);
+      }
+      const firstNode = session.tenant.nodes[0];
+      if (firstNode) {
+        setSelectedEmpireNodeId(firstNode.id);
+      }
+    },
+    [],
+  );
+
+  const handleTenantUpdated = useCallback((updatedTenant: EmpireTenantProfile) => {
+    setEmpireSession((prev) => (prev ? { ...prev, tenant: updatedTenant } : prev));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const initBifrostEmpire = async () => {
+      try {
+        const dirRes = await fetch('/api/empire/tenants');
+        if (!dirRes.ok) return;
+        const dirData = await dirRes.json();
+        if (!active) return;
+        const list = (dirData.tenants ?? []) as EmpireTenantDirectoryItem[];
+        const needsSecret = Boolean(dirData.gateSecretRequired);
+        setEmpireDirectory(list);
+        setGateSecretRequired(needsSecret);
+        if (needsSecret) {
+          setTenantLoginOpen(true);
+          return;
+        }
+        const loginRes = await fetch('/api/empire/tenants/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantId: 'arch-sovereign',
+            operatorHandle: 'Arch-Sovereign',
+          }),
+        });
+        if (!loginRes.ok) return;
+        const loginData = await loginRes.json();
+        if (active && loginData.session) {
+          handleAuthenticatedEmpire(loginData.session as EmpireTenantSession);
+        }
+      } catch {
+        // Offline / initial boot tolerance
+      }
+    };
+    void initBifrostEmpire();
+    return () => {
+      active = false;
+    };
+  }, [handleAuthenticatedEmpire]);
   const [excaliburInitialMode, setExcaliburInitialMode] =
     useState<ExcaliburCommandMode>('defense_grid');
+  const [excaliburTargetNodeId, setExcaliburTargetNodeId] = useState<string | undefined>(undefined);
+  const [excaliburTargetTenantId, setExcaliburTargetTenantId] = useState<string | undefined>(undefined);
+  const [cartridgeBusyId, setCartridgeBusyId] = useState<string | null>(null);
+  const [cartridgeNotice, setCartridgeNotice] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+    stepUp?: boolean;
+  } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<EcosystemSnapshot | null>(null);
 
   const switchShellMode = useCallback(
@@ -435,34 +605,155 @@ export default function App() {
     }
     const set = new Set<WorkspaceSectionId>(enabled);
     set.add('icm');
+    set.add('empire');
+    set.add('knights');
+    set.add('watchtower');
     set.add('shell');
     return set;
   }, [snapshot?.nodeShell?.enabledSections]);
 
-  const visiblePillars = useMemo(() => {
-    return NAV_PILLARS.map((pillar) => ({
-      ...pillar,
-      visibleViews: pillar.views.filter((v) => enabledSectionSet.has(v)),
-    })).filter((pillar) => pillar.visibleViews.length > 0);
-  }, [enabledSectionSet]);
-
-  // If user disables the currently active section, redirect safely to ICM Hub
-  useEffect(() => {
-    if (!snapshot?.nodeShell?.enabledSections) return;
-    if (!enabledSectionSet.has(activeView)) {
-      setActiveView('icm');
+  const pillarRackItems = useMemo(() => {
+    const cartMap = new Map<string, CartridgeMetadata>();
+    for (const c of snapshot?.cartridges ?? []) {
+      cartMap.set(c.id, c);
     }
-  }, [snapshot?.nodeShell?.enabledSections, enabledSectionSet, activeView]);
+    const tenantAllowed = empireSession?.tenant?.allowedCartridgeIds
+      ? new Set<CartridgeId>(empireSession.tenant.allowedCartridgeIds)
+      : null;
 
-  const currentViewMeta = VIEW_META[activeView] ?? VIEW_META.icm;
+    return NAV_PILLARS.filter((pillar) =>
+      tenantAllowed ? tenantAllowed.has(pillar.cartridgeId as CartridgeId) : true,
+    )
+      .map((pillar) => {
+        const cart = cartMap.get(pillar.cartridgeId);
+        const mounted = cart ? cart.status === 'ACTIVE' : true;
+        const pinned = cart?.pinned ?? pillar.pinned;
+        const ramMb = cart?.ramFootprintMb ?? 48;
+        const visibleViews = pillar.views.filter((v) => enabledSectionSet.has(v));
+        return {
+          ...pillar,
+          cartridge: cart ?? null,
+          mounted,
+          pinned,
+          ramMb,
+          visibleViews,
+        };
+      })
+      .filter((p) => p.visibleViews.length > 0);
+  }, [snapshot?.cartridges, enabledSectionSet, empireSession?.tenant?.allowedCartridgeIds]);
+
+  const visiblePillars = useMemo(
+    () => pillarRackItems.filter((p) => p.mounted),
+    [pillarRackItems],
+  );
+  const standbyPillars = useMemo(
+    () => pillarRackItems.filter((p) => !p.mounted),
+    [pillarRackItems],
+  );
+
+  const handleTogglePillarCartridge = useCallback(
+    async (cartridgeId: string, pillarLabel: string) => {
+      setCartridgeBusyId(cartridgeId);
+      setCartridgeNotice(null);
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (sovereignSession?.leaseId) {
+          headers.Authorization = `Bearer ${sovereignSession.leaseId}`;
+          headers['X-Camelot-Lease-ID'] = sovereignSession.leaseId;
+        }
+        const res = await fetch(`/api/cartridges/${encodeURIComponent(cartridgeId)}/toggle`, {
+          method: 'POST',
+          headers,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setCartridgeNotice({
+            tone: 'warn',
+            text: data.error || `Could not toggle ${pillarLabel}.`,
+            stepUp: Boolean(data.stepUpRequired),
+          });
+          return;
+        }
+        setCartridgeNotice({
+          tone: 'ok',
+          text: data.receipt?.summary || `Updated Pillar Cartridge ${pillarLabel}.`,
+        });
+        await fetchSnapshot();
+      } catch {
+        setCartridgeNotice({
+          tone: 'warn',
+          text: `Network error toggling Pillar Cartridge ${pillarLabel}.`,
+        });
+      } finally {
+        setCartridgeBusyId(null);
+      }
+    },
+    [sovereignSession, fetchSnapshot],
+  );
+
+  // If user disables or ejects the currently active pillar's cartridge, redirect safely to Empire & ICM Hub
+  useEffect(() => {
+    if (!snapshot) return;
+    const isMountedView = visiblePillars.some((p) => p.visibleViews.includes(activeView));
+    if (!enabledSectionSet.has(activeView) || !isMountedView) {
+      setActiveView('empire');
+    }
+  }, [snapshot, enabledSectionSet, visiblePillars, activeView]);
+
+  // Global Cmd+K / Ctrl+K shortcut for Anya Command Jump Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const currentViewMeta = VIEW_META[activeView] ?? VIEW_META.empire;
+  const activeEmpireNode =
+    empireSession?.tenant.nodes.find((n) => n.id === selectedEmpireNodeId) ??
+    empireSession?.tenant.nodes[0] ??
+    null;
   const activePillar =
     visiblePillars.find((pillar) => pillar.visibleViews.includes(activeView)) ??
     visiblePillars[0];
+  const coreLayerPillars = useMemo(
+    () => visiblePillars.filter((p) => p.group === 'core'),
+    [visiblePillars],
+  );
+  const activeCartridgePillars = useMemo(
+    () => visiblePillars.filter((p) => p.group === 'cartridge'),
+    [visiblePillars],
+  );
+  const commandViews = useMemo(
+    () =>
+      pillarRackItems.flatMap((pillar) =>
+        pillar.visibleViews.map((vId) => ({
+          id: vId,
+          label: VIEW_META[vId].label,
+          section: VIEW_META[vId].section,
+          layerLabel: pillar.layerCode || pillar.slotCode,
+          slotCode: pillar.slotCode,
+          mounted: pillar.mounted,
+        })),
+      ),
+    [pillarRackItems],
+  );
+  const mountedViewSet = useMemo(
+    () => new Set<WorkspaceSectionId>(visiblePillars.flatMap((p) => p.visibleViews)),
+    [visiblePillars],
+  );
   const pendingCount =
     snapshot?.missions.filter((m) => m.truthState === 'pending_approval').length ?? 0;
   const icmWalkSummary = snapshot?.icmWorkspace?.latestWalkTest;
   const accentHex = ACCENT_HEX[snapshot?.nodeShell?.accentTheme ?? 'obsidian-gold'];
   const compactHud = snapshot?.nodeShell?.compactHud ?? false;
+  const displayProfile = useDisplayProfile(compactHud);
+  const ramWorkingMb = snapshot?.hub.activeWorkingSetMb ?? 0;
+  const ramCeilingMb = snapshot?.hub.ramCeilingMb ?? 4096;
 
   if (shellMode === 'public' && snapshot) {
     return (
@@ -485,7 +776,7 @@ export default function App() {
   return (
     <div
       key="shell-admin"
-      className={`relative min-h-screen bg-[#080b10] text-[#f5f5f5] flex transition-opacity duration-200 ease-out ${
+      className={`relative h-dvh w-full overflow-hidden bg-[#080b10] text-[#f5f5f5] flex transition-opacity duration-200 ease-out ${
         shellFading ? 'opacity-0 pointer-events-none' : 'animate-page-fade-enter opacity-100'
       }`}
     >
@@ -498,350 +789,74 @@ export default function App() {
           src={CITADEL_BG_IMG}
           alt=""
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center opacity-[0.28] select-none"
+          className="h-full w-full object-cover object-center opacity-[0.22] select-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#080b10]/80 via-[#080b10]/68 to-[#080b10]/90" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_15%,#080b10_85%)] opacity-65" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#080b10]/85 via-[#080b10]/74 to-[#080b10]/94" />
       </div>
 
-      {/* Obsidian Spire Desktop Sidebar */}
-      <aside className="relative z-10 hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-white/10 bg-[#0a0e15]/92 backdrop-blur-md">
-        <div className="px-4 py-3.5 flex items-center justify-between gap-2.5 border-b border-white/10">
-          <button
-            type="button"
-            onClick={() => setActiveView('icm')}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
-          >
-            <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#d4af37]/40 bg-[#080b10] transition-colors group-hover:border-[#d4af37]">
-              <img
-                src={BRAND_LOGO_IMG}
-                alt="Invisioned Marketing — Agentic Systems Consulting"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-top scale-105"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="font-display text-sm font-semibold tracking-wider text-white whitespace-nowrap truncate">
-                CAMELOT-OS
-              </div>
-              <div className="font-mono text-[10px] tracking-[0.14em] text-[#d4af37]/90 uppercase truncate">
-                Invisioned Marketing
-              </div>
-            </div>
-          </button>
-        </div>
-
-        <nav className="flex-1 p-3.5 space-y-1.5 overflow-y-auto" aria-label="Obsidian Spire Pillar Navigation">
-          <div className="px-2.5 pb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
-            ICM Folder + 5 Pillars
-          </div>
-          {visiblePillars.map((pillar) => {
-            const Icon = pillar.icon;
-            const active = pillar.visibleViews.includes(activeView);
-            return (
-              <button
-                key={pillar.id}
-                type="button"
-                onClick={() => {
-                  if (!active) {
-                    setActiveView(pillar.visibleViews[0]);
-                  }
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-3 ${
-                  compactHud ? 'py-2' : 'py-2.5'
-                } text-left transition-colors cursor-pointer border ${
-                  active
-                    ? 'bg-[#121924] text-white border-white/15'
-                    : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.03] border-transparent'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon
-                    className="w-4 h-4 shrink-0"
-                    style={{ color: active ? accentHex : '#737b8a' }}
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-tight whitespace-nowrap truncate">
-                      {pillar.label}
-                    </span>
-                    <span className="block text-[10px] font-mono text-neutral-500 truncate mt-0.5">
-                      {pillar.caption}
-                    </span>
-                  </span>
-                </span>
-                {pillar.id === 'pillar_icm' && icmWalkSummary && (
-                  <span
-                    className={`font-mono text-[10px] tabular-nums shrink-0 ${
-                      icmWalkSummary.allPassed ? 'text-emerald-400' : 'text-amber-300'
-                    }`}
-                  >
-                    {icmWalkSummary.passed}/{icmWalkSummary.total}
-                  </span>
-                )}
-                {pillar.id === 'pillar_excalibur' && pendingCount > 0 && (
-                  <span className="font-mono text-xs tabular-nums shrink-0" style={{ color: accentHex }}>
-                    {pendingCount}
-                  </span>
-                )}
-                {pillar.visibleViews.length > 1 && (
-                  <span className="font-mono text-[10px] text-neutral-500 tabular-nums shrink-0">
-                    {pillar.visibleViews.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Active Forged Avatar Knight Identity Footer */}
-        <div className="p-4 border-t border-white/10 bg-[#080b10]/90 text-xs space-y-2.5">
-          {snapshot?.nodeShell && (
-            <button
-              type="button"
-              onClick={() => setActiveView('forge')}
-              className="w-full flex items-center gap-3 text-left p-2 bg-[#0d1219]/90 border border-white/10 hover:border-white/25 transition-colors cursor-pointer"
-            >
-              <div
-                className="w-9 h-9 shrink-0 flex items-center justify-center font-mono text-xs font-semibold bg-[#080b10] border"
-                style={{ borderColor: accentHex, color: accentHex }}
-              >
-                {snapshot.nodeShell.avatar.emblemCode}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-white truncate">
-                  {snapshot.nodeShell.avatar.name}
-                </div>
-                <div className="text-[10px] font-mono text-neutral-400 truncate">
-                  {snapshot.nodeShell.nodeLabel}
-                </div>
-              </div>
-            </button>
-          )}
-
-          <div className="font-mono text-[11px] text-neutral-500 space-y-1 px-0.5">
-            <div className="flex items-center justify-between text-neutral-300">
-              <span className="flex items-center gap-1.5">
-                <img
-                  src={CROWN_FAVICON_IMG}
-                  alt="Camelot-OS Sovereign Crest"
-                  referrerPolicy="no-referrer"
-                  className="w-4 h-4 object-cover border border-[#d4af37]/30 shrink-0"
-                />
-                <span>Cybertronia Hub</span>
-              </span>
-              <span className={sovereignSession ? 'text-emerald-400' : 'text-neutral-500'}>
-                {sovereignSession ? 'Lease Active' : 'Sealed'}
-              </span>
-            </div>
-            <div>Projection: {streamState}</div>
-            <div className="tabular-nums">
-              {snapshot?.nodes.length ?? 0} Nodes · Epoch {snapshot?.hub.authorityEpoch ?? 14}
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Mobile Obsidian Spire Drawer Modal */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Camelot-OS Navigation Drawer"
-        >
-          <div className="relative w-72 overflow-hidden bg-[#0a0e15] border-r border-[#d4af37]/30 flex flex-col">
-            <img
-              src={CITADEL_BG_IMG}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-[0.22] select-none"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#080b10]/92 via-[#0a0e15]/88 to-[#080b10]/96"
-            />
-            <div className="relative z-10 px-4 py-3.5 flex items-center justify-between border-b border-white/10">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 shrink-0 overflow-hidden border border-[#d4af37]/40 bg-[#080b10]">
-                  <img
-                    src={BRAND_LOGO_IMG}
-                    alt="Invisioned Marketing"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-top scale-105"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-display text-sm font-semibold tracking-wider text-white truncate">
-                    CAMELOT-OS
-                  </div>
-                  <div className="font-mono text-[10px] tracking-[0.14em] text-[#d4af37]/90 uppercase truncate">
-                    Invisioned Marketing
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close navigation menu"
-                className="p-1.5 text-neutral-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <nav className="relative z-10 flex-1 p-4 space-y-1.5 overflow-y-auto">
-              <div className="px-2 pb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
-                ICM Folder + 5 Pillars
-              </div>
-              {visiblePillars.map((pillar) => {
-                const Icon = pillar.icon;
-                const active = pillar.visibleViews.includes(activeView);
-                return (
-                  <div key={pillar.id} className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveView(pillar.visibleViews[0]);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm border cursor-pointer ${
-                        active
-                          ? 'bg-[#121924]/95 text-white font-medium border-white/15'
-                          : 'text-neutral-300 border-transparent hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon
-                          className="w-4 h-4 shrink-0"
-                          style={{ color: active ? accentHex : '#737b8a' }}
-                        />
-                        <span className="truncate">{pillar.label}</span>
-                      </span>
-                      {pillar.visibleViews.length > 1 && (
-                        <span className="font-mono text-[10px] text-neutral-500 tabular-nums">
-                          {pillar.visibleViews.length}
-                        </span>
-                      )}
-                    </button>
-                    {pillar.visibleViews.length > 1 && (
-                      <div className="pl-7 space-y-0.5">
-                        {pillar.visibleViews.map((subId) => {
-                          const meta = VIEW_META[subId];
-                          const subActive = activeView === subId;
-                          return (
-                            <button
-                              key={subId}
-                              type="button"
-                              onClick={() => {
-                                setActiveView(subId);
-                                setMobileMenuOpen(false);
-                              }}
-                              className={`w-full text-left px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                subActive
-                                  ? 'text-[#d4af37] bg-[#0d1219]'
-                                  : 'text-neutral-400 hover:text-white'
-                              }`}
-                            >
-                              {meta.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </nav>
-            <div className="relative z-10 px-4 py-3 border-t border-white/10 bg-[#080b10]/80 flex items-center justify-between text-[11px] font-mono text-neutral-400">
-              <span className="flex items-center gap-2">
-                <img
-                  src={CROWN_FAVICON_IMG}
-                  alt="Camelot-OS Crown Crest"
-                  referrerPolicy="no-referrer"
-                  className="w-4 h-4 object-cover border border-[#d4af37]/40 shrink-0"
-                />
-                <span>Cybertronia Hub</span>
-              </span>
-              <span className="tabular-nums text-[#d4af37]">
-                Epoch {snapshot?.hub.authorityEpoch ?? 14}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label="Dismiss menu backdrop"
-            className="flex-1 bg-black/75 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-        </div>
+      {/* Project Crusade Collapsible Left Rail (hidden in compact/handheld PWA mode) */}
+      {!displayProfile.compact && (
+        <PwaSidebarRail
+          collapsed={sidebarCollapsed}
+          epoch={snapshot?.hub.authorityEpoch ?? 14}
+          liveConnected={streamState === 'Projected'}
+          ramWorkingMb={ramWorkingMb}
+          ramCeilingMb={ramCeilingMb}
+          leaseActive={Boolean(sovereignSession)}
+          corePillars={coreLayerPillars}
+          cartridgePillars={activeCartridgePillars}
+          standbyPillars={standbyPillars}
+          activeView={activeView}
+          accentHex={accentHex}
+          busyCartridgeId={cartridgeBusyId}
+          pendingApprovalCount={pendingCount}
+          icmWalkBadge={icmWalkSummary}
+          onSelectView={setActiveView}
+          onToggleCartridge={(cId, label) => void handleTogglePillarCartridge(cId, label)}
+          onOpenPublicPortfolio={() => switchShellMode('public')}
+        />
       )}
 
-      {/* Main Content Shell */}
-      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Obsidian Spire 3-Zone Top Bar Contract */}
-        <header className="h-16 px-5 lg:px-8 border-b border-white/10 bg-[#0a0e15]/88 backdrop-blur-md flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 text-neutral-400 hover:text-white cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <img
-              src={CROWN_FAVICON_IMG}
-              alt="Camelot-OS Crown Crest"
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 shrink-0 object-cover border border-[#d4af37]/40 bg-[#080b10]"
-            />
-            <div className="text-xs font-mono text-neutral-400 truncate">
-              <span>{activePillar?.label ?? 'ICM Folder Hub'}</span>
-              {activePillar && activePillar.visibleViews.length > 1 && (
-                <>
-                  <span className="mx-2 text-neutral-600">/</span>
-                  <span className="text-white">{currentViewMeta.label}</span>
-                </>
-              )}
-              <span className="hidden md:inline text-neutral-600 mx-2">/</span>
-              <span className="hidden md:inline text-neutral-500">{currentViewMeta.section}</span>
-            </div>
-          </div>
+      {/* Unified Compact / Mobile Slide-Over Sheet (Flat 3-Group List, Zero Boxed Clutter) */}
+      <PwaCompactDrawer
+        open={mobileMenuOpen}
+        epoch={snapshot?.hub.authorityEpoch ?? 14}
+        corePillars={coreLayerPillars}
+        cartridgePillars={activeCartridgePillars}
+        standbyPillars={standbyPillars}
+        activeView={activeView}
+        accentHex={accentHex}
+        busyCartridgeId={cartridgeBusyId}
+        pendingApprovalCount={pendingCount}
+        icmWalkBadge={icmWalkSummary}
+        onSelectView={setActiveView}
+        onToggleCartridge={(cId, label) => void handleTogglePillarCartridge(cId, label)}
+        onOpenPublicPortfolio={() => switchShellMode('public')}
+        onClose={() => setMobileMenuOpen(false)}
+      />
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => switchShellMode('public')}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-cyan-200 border border-[#8b5cf6]/45 bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Globe className="w-3.5 h-3.5 text-cyan-300" />
-              Public Portfolio
-            </button>
-            <PWAInstallButton />
-            {activeView !== 'shell' && (
-              <button
-                type="button"
-                onClick={() => setActiveView('shell')}
-                className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#121924] hover:bg-[#1a2433] text-neutral-100 border border-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <QrCode className="w-3.5 h-3.5" style={{ color: accentHex }} />
-                Node Passport
-              </button>
-            )}
-            {activeView !== 'excalibur' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setExcaliburInitialMode('defense_grid');
-                  setActiveView('excalibur');
-                }}
-                className="px-3.5 py-2 text-xs font-semibold text-[#080b10] bg-[#d4af37] hover:bg-[#e1be4d] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Excalibur Command
-              </button>
-            )}
-          </div>
-        </header>
+      {/* Main Content Shell */}
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col overflow-hidden">
+        <PwaTopHeader
+          compact={displayProfile.compact}
+          sidebarCollapsed={sidebarCollapsed}
+          activePillarLabel={activePillar?.label ?? 'L1 — Empire & ICM Hub'}
+          activeViewLabel={currentViewMeta.label}
+          hasSubViews={Boolean(activePillar && activePillar.visibleViews.length > 1)}
+          ramWorkingMb={ramWorkingMb}
+          ramCeilingMb={ramCeilingMb}
+          epoch={snapshot?.hub.authorityEpoch ?? 14}
+          leaseActive={Boolean(sovereignSession)}
+          activeEmpireLabel={
+            empireSession && activeEmpireNode
+              ? `${empireSession.tenant.name} · ${activeEmpireNode.name}`
+              : 'Bifrost Tenant Login'
+          }
+          onSelectHub={() => setTenantLoginOpen(true)}
+          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+          onOpenCommand={() => setCommandOpen(true)}
+          onOpenCompactMenu={() => setMobileMenuOpen(true)}
+        />
 
         {passportBanner && (
           <div
@@ -863,14 +878,50 @@ export default function App() {
           </div>
         )}
 
-        {/* Viewport Workspace */}
-        <main
-          className={`flex-1 w-full mx-auto ${
-            activeView === 'forge' || activeView === 'citadel3d'
-              ? 'p-4 sm:p-5 max-w-[1600px]'
-              : 'p-5 lg:p-8 max-w-[1440px]'
-          }`}
-        >
+        {cartridgeNotice && (
+          <div
+            className={`px-5 lg:px-8 py-2.5 text-xs border-b flex flex-wrap items-center justify-between gap-3 ${
+              cartridgeNotice.tone === 'ok'
+                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
+                : 'bg-amber-950/30 border-amber-500/35 text-amber-200'
+            }`}
+          >
+            <span>{cartridgeNotice.text}</span>
+            <div className="flex items-center gap-3 shrink-0">
+              {cartridgeNotice.stepUp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExcaliburInitialMode('authority');
+                    setActiveView('excalibur');
+                    setCartridgeNotice(null);
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold bg-[#d4af37] text-[#080b10] hover:bg-[#e1be4d] cursor-pointer whitespace-nowrap"
+                >
+                  Unlock in Excalibur Gate
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCartridgeNotice(null)}
+                className="text-neutral-400 hover:text-white cursor-pointer"
+                aria-label="Dismiss cartridge notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Viewport Workspace (Internal Scroll Container for Rock-Solid Shell) */}
+        <main className="flex-1 overflow-y-auto">
+          <div
+            className={`w-full mx-auto pb-20 lg:pb-8 ${
+              activeView === 'forge' || activeView === 'citadel3d'
+                ? 'p-3 sm:p-4 max-w-[1640px]'
+                : 'p-4 lg:p-7 max-w-[1440px]'
+            }`}
+          >
           {loadError && !snapshot ? (
             <div className="border border-rose-500/30 bg-rose-950/20 p-6 text-sm text-rose-200 space-y-3">
               <div>Unable to load authoritative ecosystem snapshot: {loadError}</div>
@@ -925,18 +976,102 @@ export default function App() {
               )}
 
               <div key={activeView} className="animate-tab-fade-enter">
-                {activeView === 'icm' && (
-                  <IcmWorkspaceHubView
-                    snapshot={snapshot}
-                    sovereignSession={sovereignSession}
-                    onRefresh={fetchSnapshot}
-                    onNavigateToExcalibur={() => {
-                      setExcaliburInitialMode('authority');
-                      setActiveView('excalibur');
-                    }}
-                    onOpenPortfolio={() => setActiveView('portfolio')}
-                  />
-                )}
+                {(activeView === 'empire' || activeView === 'icm') &&
+                  (empireSession ? (
+                    <TailscaleEmpireCartridgeView
+                      snapshot={snapshot}
+                      empireSession={empireSession}
+                      selectedNodeId={selectedEmpireNodeId}
+                      onSelectNode={setSelectedEmpireNodeId}
+                      onNavigate={setActiveView}
+                      onOpenTenantLogin={() => setTenantLoginOpen(true)}
+                      icmHub={
+                        <IcmWorkspaceHubView
+                          snapshot={snapshot}
+                          sovereignSession={sovereignSession}
+                          tenantShareLabel={`${empireSession.tenant.name} · ${empireSession.tenant.tailnetDomain}`}
+                          onRefresh={fetchSnapshot}
+                          onNavigateToExcalibur={() => {
+                            setExcaliburInitialMode('authority');
+                            setActiveView('excalibur');
+                          }}
+                          onOpenPortfolio={() => setActiveView('portfolio')}
+                        />
+                      }
+                    />
+                  ) : (
+                    <div className="space-y-6">
+                      <div className="border border-white/12 bg-[#0c1118] p-6 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#d4af37]">
+                            Bifrost Bridge · Tailscale Local Empire
+                          </div>
+                          <div className="font-display text-lg text-white mt-0.5">
+                            Sign In to Mount Your Local Empire Triad
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTenantLoginOpen(true)}
+                          className="px-4 py-2 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] cursor-pointer"
+                        >
+                          Open Bifrost Tenant Login
+                        </button>
+                      </div>
+                      <IcmWorkspaceHubView
+                        snapshot={snapshot}
+                        sovereignSession={sovereignSession}
+                        onRefresh={fetchSnapshot}
+                        onNavigateToExcalibur={() => {
+                          setExcaliburInitialMode('authority');
+                          setActiveView('excalibur');
+                        }}
+                        onOpenPortfolio={() => setActiveView('portfolio')}
+                      />
+                    </div>
+                  ))}
+                {activeView === 'knights' &&
+                  (empireSession ? (
+                    <AvatarKnightCarouselCartridgeView
+                      empireSession={empireSession}
+                      onTenantUpdated={handleTenantUpdated}
+                      onNavigate={setActiveView}
+                    />
+                  ) : (
+                    <div className="border border-white/12 bg-[#0c1118] p-8 text-center space-y-3">
+                      <div className="text-sm text-neutral-300">
+                        Authenticate via Bifrost Bridge to load your tenant Knight Carousel.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTenantLoginOpen(true)}
+                        className="px-4 py-2 text-xs font-semibold bg-[#d4af37] text-[#080b10] cursor-pointer"
+                      >
+                        Sign In to Tenant Empire
+                      </button>
+                    </div>
+                  ))}
+                {activeView === 'watchtower' &&
+                  (empireSession ? (
+                    <WatchtowerCartridgeView
+                      empireSession={empireSession}
+                      onTenantUpdated={handleTenantUpdated}
+                      onNavigate={setActiveView}
+                    />
+                  ) : (
+                    <div className="border border-white/12 bg-[#0c1118] p-8 text-center space-y-3">
+                      <div className="text-sm text-neutral-300">
+                        Authenticate via Bifrost Bridge to arm Defense Watchtower Cartridge.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTenantLoginOpen(true)}
+                        className="px-4 py-2 text-xs font-semibold bg-[#d4af37] text-[#080b10] cursor-pointer"
+                      >
+                        Sign In to Tenant Empire
+                      </button>
+                    </div>
+                  ))}
                 {activeView === 'portfolio' && (
                   <PortfolioAdminHubView
                     snapshot={snapshot}
@@ -963,6 +1098,12 @@ export default function App() {
                   snapshot={snapshot}
                   onRefresh={fetchSnapshot}
                   onNavigate={setActiveView}
+                  onOpenNodeWorldTree={(nodeId, tenantId) => {
+                    setExcaliburTargetNodeId(nodeId);
+                    setExcaliburTargetTenantId(tenantId);
+                    setExcaliburInitialMode('world_tree_brain');
+                    setActiveView('excalibur');
+                  }}
                 />
               )}
               {activeView === 'worldtree' && (
@@ -970,16 +1111,24 @@ export default function App() {
                   snapshot={snapshot}
                   onNavigate={setActiveView}
                   onRefresh={fetchSnapshot}
+                  onOpenWorldTreeBrain={(tenantId, nodeId) => {
+                    setExcaliburTargetTenantId(tenantId);
+                    setExcaliburTargetNodeId(nodeId);
+                    setExcaliburInitialMode('world_tree_brain');
+                    setActiveView('excalibur');
+                  }}
                 />
               )}
               {activeView === 'voice' && (
                 <MultivoiceMerlinView
                   snapshot={snapshot}
+                  sovereignSession={sovereignSession}
                   onRefresh={fetchSnapshot}
                   onNavigateToExcalibur={() => {
                     setExcaliburInitialMode('merlin_forge');
                     setActiveView('excalibur');
                   }}
+                  onNavigateToForge={() => setActiveView('forge')}
                 />
               )}
               {activeView === 'excalibur' && (
@@ -989,7 +1138,10 @@ export default function App() {
                   onSessionChange={setSovereignSession}
                   onSealVault={handleSealVault}
                   onRefresh={fetchSnapshot}
+                  onNavigateView={setActiveView}
                   initialMode={excaliburInitialMode}
+                  initialNodeId={excaliburTargetNodeId}
+                  initialTenantId={excaliburTargetTenantId}
                 />
               )}
               {activeView === 'bifrost' && (
@@ -1027,14 +1179,65 @@ export default function App() {
                   onRefresh={fetchSnapshot}
                 />
               )}
-                {activeView === 'cloudbrain' && (
-                  <CloudBrainLedgerView snapshot={snapshot} onRefresh={fetchSnapshot} />
-                )}
+              {activeView === 'cloudbrain' && (
+                <CloudBrainLedgerView
+                  snapshot={snapshot}
+                  sovereignSession={sovereignSession}
+                  onRefresh={fetchSnapshot}
+                  onNavigateToExcalibur={() => {
+                    setExcaliburInitialMode('authority');
+                    setActiveView('excalibur');
+                  }}
+                  onNavigateView={setActiveView}
+                />
+              )}
               </div>
             </div>
           )}
+          </div>
         </main>
+
+        {/* Adaptive Project Crusade Bottom PWA Dock (active in handheld / low-height / compactHud) */}
+        {displayProfile.compact && (
+          <PwaBottomDock
+            activeView={activeView}
+            mountedViews={mountedViewSet}
+            onSelectView={setActiveView}
+            onOpenMenu={() => setMobileMenuOpen(true)}
+          />
+        )}
       </div>
+
+      <CommandPaletteModal
+        open={commandOpen}
+        views={commandViews}
+        cartridges={pillarRackItems.map((p) => ({
+          cartridgeId: p.cartridgeId,
+          slotCode: p.slotCode,
+          label: p.label,
+          mounted: p.mounted,
+          pinned: p.pinned,
+          ramMb: p.ramMb,
+        }))}
+        onClose={() => setCommandOpen(false)}
+        onSelectView={(vId) => setActiveView(vId)}
+        onToggleCartridge={(cId, label) => void handleTogglePillarCartridge(cId, label)}
+        onOpenPublicPortfolio={() => switchShellMode('public')}
+        onOpenExcaliburGate={() => {
+          setExcaliburInitialMode('authority');
+          setActiveView('excalibur');
+        }}
+      />
+
+      <EmpireTenantLoginModal
+        open={tenantLoginOpen}
+        closable={Boolean(empireSession)}
+        directory={empireDirectory}
+        gateSecretRequired={gateSecretRequired}
+        activeTenantId={empireSession?.tenantId}
+        onAuthenticated={handleAuthenticatedEmpire}
+        onClose={() => setTenantLoginOpen(false)}
+      />
 
       <OfflineIndicator />
     </div>

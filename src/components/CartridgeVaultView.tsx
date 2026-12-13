@@ -36,9 +36,18 @@ export function CartridgeVaultView({
 }: CartridgeVaultViewProps) {
   const isOnline = useOnlineStatus();
   const [tab, setTab] = useState<'cartridges' | 'guild' | 'discovery'>('cartridges');
+  const [cartridgeFilter, setCartridgeFilter] = useState<'all' | 'pillar' | 'enterprise'>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
 
+  const pillarCartridges = snapshot.cartridges.filter((c) => c.kind === 'pillar');
+  const enterpriseCartridges = snapshot.cartridges.filter((c) => c.kind !== 'pillar');
+  const visibleCartridges =
+    cartridgeFilter === 'pillar'
+      ? pillarCartridges
+      : cartridgeFilter === 'enterprise'
+        ? enterpriseCartridges
+        : snapshot.cartridges;
   const activeCartridges = snapshot.cartridges.filter((c) => c.status === 'ACTIVE');
   const totalCartridgeRam = activeCartridges.reduce((acc, c) => acc + c.ramFootprintMb, 0);
   const openContracts = snapshot.guildContracts.filter((g) => g.status !== 'SEALED').length;
@@ -206,95 +215,137 @@ export function CartridgeVaultView({
         </div>
       )}
 
-      {/* TAB 1: CONSOLIDATED 6-CARTRIDGE VAULT */}
+      {/* TAB 1: UNIFIED PILLAR & ENTERPRISE CARTRIDGE VAULT */}
       {tab === 'cartridges' && (
-        <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {snapshot.cartridges.map((cart) => {
-            const isLocked = cart.status === 'LOCKED';
-            const isActive = cart.status === 'ACTIVE';
-            const isBusy = busyId === cart.id;
-            const statusTone = isActive
-              ? 'text-emerald-400'
-              : isLocked
-                ? 'text-rose-400'
-                : 'text-[#d4af37]';
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 bg-[#121216] border border-white/10">
+              {(
+                [
+                  { id: 'all', label: `All Cartridges (${snapshot.cartridges.length})` },
+                  { id: 'pillar', label: `Pillar Cartridges (${pillarCartridges.length})` },
+                  { id: 'enterprise', label: `Enterprise (${enterpriseCartridges.length})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setCartridgeFilter(f.id)}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                    cartridgeFilter === f.id
+                      ? 'bg-[#1c2433] text-white border border-[#d4af37]/50'
+                      : 'text-neutral-400 hover:text-white border border-transparent'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-xs font-mono text-neutral-400">
+              Synchronized live with Sidebar Cartridge Rack · Core Pillars (SLOT-01, SLOT-04) Pinned
+            </div>
+          </div>
 
-            return (
-              <article
-                key={cart.id}
-                className="border border-white/10 bg-[#0c0c0f] p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs font-mono text-neutral-400">
-                      {cart.code} · Risk {cart.riskTier} · v{cart.version}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {visibleCartridges.map((cart) => {
+              const isLocked = cart.status === 'LOCKED';
+              const isActive = cart.status === 'ACTIVE';
+              const isPinned = Boolean(cart.pinned);
+              const isBusy = busyId === cart.id;
+              const statusTone = isActive
+                ? 'text-emerald-400'
+                : isLocked
+                  ? 'text-rose-400'
+                  : 'text-[#d4af37]';
+
+              return (
+                <article
+                  key={cart.id}
+                  className="border border-white/10 bg-[#0c0c0f] p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-mono text-neutral-400 tabular-nums">
+                        {cart.slotCode || cart.code} · {cart.kind === 'pillar' ? 'Pillar' : 'Enterprise'} · Risk{' '}
+                        {cart.riskTier}
+                        {cart.worldTreeLevel ? ` · ${cart.worldTreeLevel}` : ''}
+                      </div>
+                      <span className={`text-xs font-mono font-semibold shrink-0 ${statusTone}`}>
+                        {isPinned ? 'PINNED' : cart.status}
+                      </span>
                     </div>
-                    <span className={`text-xs font-mono font-semibold ${statusTone}`}>
-                      {cart.status}
-                    </span>
+
+                    <div>
+                      <h3 className="font-display text-base font-semibold text-white">{cart.name}</h3>
+                      <div className="text-xs font-mono text-[#d4af37] mt-0.5">
+                        {cart.enterprise} · v{cart.version}
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-neutral-300 leading-relaxed">{cart.description}</p>
+
+                    <div className="text-[11px] font-mono text-neutral-500 flex items-center justify-between pt-2 border-t border-white/5">
+                      <span>{cart.category}</span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Cpu className="w-3 h-3" />
+                        {cart.ramFootprintMb} MB
+                      </span>
+                    </div>
                   </div>
 
-                  <div>
-                    <h3 className="font-display text-base font-semibold text-white">{cart.name}</h3>
-                    <div className="text-xs font-mono text-[#d4af37] mt-0.5">{cart.enterprise}</div>
-                  </div>
-
-                  <p className="text-xs text-neutral-300 leading-relaxed">{cart.description}</p>
-
-                  <div className="text-[11px] font-mono text-neutral-500 flex items-center justify-between pt-2 border-t border-white/5">
-                    <span>{cart.category}</span>
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Cpu className="w-3 h-3" />
-                      {cart.ramFootprintMb} MB
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
-                  <button
-                    type="button"
-                    disabled={isBusy || !isOnline}
-                    onClick={() => void handleToggleCartridge(cart)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border transition-colors cursor-pointer disabled:opacity-40 ${
-                      isLocked
-                        ? 'border-[#d4af37]/50 text-[#d4af37] hover:bg-[#d4af37]/10'
-                        : isActive
-                          ? 'border-white/15 text-neutral-300 hover:border-white/35'
-                          : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40'
-                    }`}
-                  >
-                    {isLocked ? (
-                      <>
-                        <Lock className="w-3.5 h-3.5" />
-                        Unlock &amp; Mount
-                      </>
-                    ) : isActive ? (
-                      <>
-                        <Unlock className="w-3.5 h-3.5" />
-                        Set Standby
-                      </>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+                    {isPinned ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-neutral-400">
+                        <Lock className="w-3.5 h-3.5 text-[#d4af37]" />
+                        Pinned Core Substrate
+                      </span>
                     ) : (
-                      <>
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Mount Active
-                      </>
+                      <button
+                        type="button"
+                        disabled={isBusy || !isOnline}
+                        onClick={() => void handleToggleCartridge(cart)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+                          isLocked
+                            ? 'border-[#d4af37]/50 text-[#d4af37] hover:bg-[#d4af37]/10'
+                            : isActive
+                              ? 'border-white/15 text-neutral-300 hover:border-rose-400/40 hover:text-rose-200'
+                              : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40'
+                        }`}
+                      >
+                        {isLocked ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5" />
+                            Unlock &amp; Mount
+                          </>
+                        ) : isActive ? (
+                          <>
+                            <Unlock className="w-3.5 h-3.5" />
+                            {cart.kind === 'pillar' ? 'Eject Pillar' : 'Set Standby'}
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            Mount Active
+                          </>
+                        )}
+                      </button>
                     )}
-                  </button>
 
-                  {cart.targetView && cart.targetView !== 'vault' && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(cart.targetView!)}
-                      className="inline-flex items-center gap-1 text-xs font-mono text-neutral-300 hover:text-white cursor-pointer"
-                    >
-                      Open Surface
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                    {cart.targetView && cart.targetView !== 'vault' && isActive && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(cart.targetView!)}
+                        className="inline-flex items-center gap-1 text-xs font-mono text-neutral-300 hover:text-white cursor-pointer whitespace-nowrap"
+                      >
+                        Open Surface
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </section>
       )}
 

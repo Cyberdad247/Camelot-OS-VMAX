@@ -25,6 +25,7 @@ import type {
   NodeShellConfig,
   SignedNodePassport,
   WorkspaceSectionId,
+  WorldTreeNodeHost,
 } from '../shared/types.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 
@@ -32,6 +33,7 @@ interface NodeShellHubViewProps {
   snapshot: EcosystemSnapshot;
   onRefresh: () => Promise<void>;
   onNavigate: (view: WorkspaceSectionId) => void;
+  onOpenNodeWorldTree?: (nodeId: string, tenantId?: string) => void;
 }
 
 const SECTION_META: Array<{
@@ -40,7 +42,10 @@ const SECTION_META: Array<{
   group: string;
   locked?: boolean;
 }> = [
-  { id: 'icm', label: 'ICM Folder Hub', group: 'AGENTS.md · Sequences · Brand Shelf', locked: true },
+  { id: 'icm', label: 'ICM File Hub', group: 'Pure File-Sharing ICM · AGENTS.md · Shelves', locked: true },
+  { id: 'empire', label: 'Tailscale Empire Cartridge', group: 'Local OS Node · Bifrost Bridge · Edge' },
+  { id: 'knights', label: 'Knight Carousel Cartridge', group: 'Avatar Knight Creation & Selection' },
+  { id: 'watchtower', label: 'Defense Watchtower Cartridge', group: 'Tailscale ACL · Sweeps · Lockdown', locked: true },
   { id: 'portfolio', label: 'Portfolio & Admin CMS', group: 'Public Showcase · Payments · SSI' },
   { id: 'forge', label: '3D Knight Forge', group: 'Avatar Knight & Spatial Orbit' },
   { id: 'media', label: 'Creative & Worlds', group: 'Editable Layers · Video · Lyria · Genie 4' },
@@ -70,9 +75,12 @@ const LOCAL_HARDWARE_PRESETS: HardwarePresetDefinition[] = [
     ramBudgetMb: 4096,
     compactHud: false,
     summary:
-      'Enables the complete Obsidian Spire suite across ICM Folder Hub, Portfolio CMS, 3D Studio, Creative & Worlds, 3D Citadel Game, Excalibur, Compute & Mesh, and Intelligence Vault.',
+      'Enables the pure ICM File Hub plus all dedicated cartridges: Tailscale Empire, Knight Carousel, Watchtower, Forge, CloudBrain, Voice, and Portfolio.',
     recommendedSections: [
       'icm',
+      'empire',
+      'knights',
+      'watchtower',
       'portfolio',
       'forge',
       'media',
@@ -96,8 +104,8 @@ const LOCAL_HARDWARE_PRESETS: HardwarePresetDefinition[] = [
     ramBudgetMb: 2048,
     compactHud: true,
     summary:
-      'Thumb-focused Excalibur Bio-Auth, Portfolio & Lead triage, 3D Knight Passport handoff, and Bifrost field dispatch.',
-    recommendedSections: ['portfolio', 'forge', 'shell', 'excalibur', 'voice', 'bifrost', 'worldtree'],
+      'Thumb-focused ICM File Hub, Tailscale Empire selector, Defense Watchtower, Knight Carousel, Voice Citadel, and Bifrost field dispatch.',
+    recommendedSections: ['icm', 'empire', 'watchtower', 'knights', 'portfolio', 'forge', 'shell', 'excalibur', 'voice', 'bifrost', 'worldtree'],
   },
   {
     id: 'bare-metal-edge',
@@ -163,7 +171,30 @@ function detectClientHardware() {
   };
 }
 
-export function NodeShellHubView({ snapshot, onRefresh, onNavigate }: NodeShellHubViewProps) {
+export function NodeShellHubView({
+  snapshot,
+  onRefresh,
+  onNavigate,
+  onOpenNodeWorldTree,
+}: NodeShellHubViewProps) {
+  const [localNodeHosts, setLocalNodeHosts] = useState<WorldTreeNodeHost[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/worldtree-brain/state')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.nodeHosts)) {
+          setLocalNodeHosts(data.nodeHosts as WorldTreeNodeHost[]);
+        }
+      })
+      .catch(() => {
+        // ignore transient offline fetch
+      });
+    return () => {
+      active = false;
+    };
+  }, [snapshot.nodes.length]);
   const [draft, setDraft] = useState<NodeShellConfig>(() => ({
     ...snapshot.nodeShell,
     enabledSections: [...snapshot.nodeShell.enabledSections],
@@ -885,6 +916,80 @@ export function NodeShellHubView({ snapshot, onRefresh, onNavigate }: NodeShellH
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Per-Node Local World Tree Hosting Fleet */}
+      <section className="border border-white/10 bg-[#0d1219] divide-y divide-white/10">
+        <div className="p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-mono text-emerald-400">
+              Per-Node Local Hosting · Multi-Tenant World Tree Replicas
+            </div>
+            <h2 className="font-display text-base font-semibold text-white mt-0.5">
+              Locally Hosted World Tree Nodes
+            </h2>
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Every enrolled Camelot-OS node runs a dedicated local World Tree endpoint with per-tenant isolation, offline bundle export, and optional Air-Gapped execution.
+            </p>
+          </div>
+          <div className="text-xs font-mono text-neutral-400 tabular-nums">
+            {localNodeHosts.length || snapshot.nodes.length} Active Local Hosts
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/10">
+          {localNodeHosts.map((nh) => (
+            <div key={nh.nodeId} className="p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                  <span className="text-neutral-400 tabular-nums">{nh.nodeIp}:{nh.localPort}</span>
+                  <span
+                    className={
+                      nh.hostStatus === 'AIR_GAPPED'
+                        ? 'text-amber-300'
+                        : nh.hostStatus === 'HOSTING'
+                          ? 'text-emerald-400'
+                          : 'text-neutral-400'
+                    }
+                  >
+                    {nh.hostStatus.replace('_', ' ')}
+                  </span>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">{nh.nodeName}</div>
+                  <div className="text-xs text-neutral-400 mt-0.5">{nh.nodeRole}</div>
+                </div>
+                <div className="text-[11px] font-mono text-neutral-500 space-y-1 tabular-nums">
+                  <div>Endpoint: {nh.localEndpoint}</div>
+                  <div>
+                    Sync: {nh.syncMode.replace(/_/g, ' ')} · Store: {nh.storageUsedMb} MB
+                  </div>
+                  <div>Tenants: {nh.hostedTenantIds.join(', ') || 'None'}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                {onOpenNodeWorldTree && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenNodeWorldTree(nh.nodeId, nh.hostedTenantIds[0])}
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Open Node World Tree
+                  </button>
+                )}
+                <a
+                  href={`/api/worldtree-brain/nodes/${encodeURIComponent(nh.nodeId)}/bundle?tenantId=${encodeURIComponent(nh.hostedTenantIds[0] || 'camelot-core')}`}
+                  download={`worldtree-${nh.nodeId}.bundle.json`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#121924] hover:bg-[#1a2433] text-neutral-200 border border-white/15 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#d4af37]" />
+                  Bundle
+                </a>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
     </div>

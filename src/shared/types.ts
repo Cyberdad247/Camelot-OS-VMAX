@@ -216,7 +216,21 @@ export interface NodeRecord {
   coordinates?: { x: number; y: number };
 }
 
+export type CartridgeKind = 'pillar' | 'enterprise';
+
+export type WorldTreeLevelId = 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6' | 'L7';
+
 export type CartridgeId =
+  | 'pillar-icm'
+  | 'pillar-portfolio'
+  | 'pillar-knights'
+  | 'pillar-excalibur'
+  | 'pillar-compute'
+  | 'pillar-vault'
+  | 'pillar-voice-citadel'
+  | 'pillar-empire'
+  | 'pillar-knight-carousel'
+  | 'pillar-watchtower'
   | 'excalibur-ecc'
   | 'ecosystem-pwa'
   | 'cloudbrain-twin'
@@ -232,13 +246,19 @@ export interface CartridgeMetadata {
   enterprise: string;
   tagline: string;
   category: string;
+  kind?: CartridgeKind;
+  pillarId?: string;
+  slotCode?: string;
+  pinned?: boolean;
+  views?: WorkspaceSectionId[];
+  worldTreeLevel?: WorldTreeLevelId;
   riskTier: RiskTier;
   status: 'LOCKED' | 'UNLOCKED' | 'ACTIVE';
   version: string;
   ramFootprintMb: number;
   description: string;
   capabilities: string[];
-  targetView?: 'worldtree' | 'excalibur' | 'bifrost' | 'kba' | 'cloudbrain' | 'vault';
+  targetView?: WorkspaceSectionId;
 }
 
 export interface GuildContract {
@@ -495,6 +515,9 @@ export interface KbaNanobotTask {
 
 export type WorkspaceSectionId =
   | 'icm'
+  | 'empire'
+  | 'knights'
+  | 'watchtower'
   | 'portfolio'
   | 'forge'
   | 'media'
@@ -528,6 +551,82 @@ export type HardwarePresetId =
 
 export type AccentThemeId = 'obsidian-gold' | 'spire-emerald' | 'basalt-platinum';
 
+export type KickboxAvatarClass = 'Knight_Cyber' | 'Knight_Arcane' | 'Knight_Data';
+
+export type KickboxAvatarState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+export type KickboxArmorArchetypeId =
+  | 'GOTHIC_OBSIDIAN'
+  | 'CYBER_ARTHURIAN'
+  | 'SOLAR_PALADIN'
+  | 'DAMASCUS_CRUSADER'
+  | 'SHADOW_TEMPLAR'
+  | 'ROYAL_VALOROUS';
+
+export type KickboxForgePhase =
+  | 'IDLE'
+  | 'CRUCIBLE_IGNITION'
+  | 'HAMMER_TEMPERING'
+  | 'RUNIC_QUENCHING'
+  | 'CRYSTALLIZATION';
+
+export interface ForgedKnightArmor {
+  id: string;
+  archetypeId: KickboxArmorArchetypeId;
+  title: string;
+  prompt: string;
+  color: string;
+  sigil: string;
+  visor: string;
+  armorAlloy: ArmorAlloyId;
+  helmStyle: HelmStyleId;
+  coreColor: CoreColorId;
+  kineticDef: number;
+  elementalRes: number;
+  weightKg: number;
+  enchantment: string;
+  hash: string;
+  createdAt: string;
+}
+
+export type BioKineticRing =
+  | 'RING_0_HOTPATH'
+  | 'RING_1_CONTEXT_SYNC'
+  | 'RING_2_COLD_AUDITS';
+
+export interface BioKineticKnightStatus {
+  id: string;
+  name: string;
+  codename: string;
+  role: string;
+  targetRing: BioKineticRing;
+  status: 'VERIFIED' | 'ACTIVE' | 'LOOP_PROMPTING' | 'IDLE' | 'STANDBY';
+  latencyMs: number;
+  memoryKb: number;
+  evidenceHash: string;
+  retries: number;
+  accentColor: string;
+  recentLog: string;
+}
+
+export interface GenesisKnightJsonLd {
+  '@id': string;
+  knight_id: string;
+  name: string;
+  role: string;
+  division: KnightDivision;
+  logic_framework: string;
+  skill_graph_tier: string;
+  embedded_proxy: string;
+  escalation_high_priority: string;
+  drive: string;
+  responsibilities: string[];
+  confirmed_controls: string[];
+  archetypeId: KickboxArmorArchetypeId;
+  avatarClass: KickboxAvatarClass;
+  voicePersonaId: VoicePersonaId;
+}
+
 export interface AvatarKnightSpec {
   name: string;
   callsign: string;
@@ -538,6 +637,16 @@ export interface AvatarKnightSpec {
   coreColor: CoreColorId;
   auraIntensity: number;
   emblemCode: string;
+  /** Optional Kickbox Audio Avatar Knight extensions */
+  archetypeId?: KickboxArmorArchetypeId;
+  avatarClass?: KickboxAvatarClass;
+  sigil?: string;
+  visor?: string;
+  kineticDef?: number;
+  elementalRes?: number;
+  weightKg?: number;
+  enchantment?: string;
+  provenanceHash?: string;
 }
 
 export interface NodeShellConfig {
@@ -1231,6 +1340,293 @@ export interface FindSkillsState {
   promoted: FindSkillsPromotedRecord[];
 }
 
+export type WorldTreeIsolationPolicy = 'HYBRID_NOTEBOOKLM' | 'STRICT_LOCAL' | 'AIR_GAPPED';
+export type WorldTreeNodeHostStatus = 'HOSTING' | 'STANDBY' | 'AIR_GAPPED';
+export type WorldTreeNodeSyncMode = 'LIVE_MESH' | 'EPOCH_PULL' | 'AIR_GAPPED_LOCAL';
+export type WorldTreeLevelLockState = 'OPEN' | 'FENCED' | 'EXCALIBUR_SEALED';
+export type WorldTreeRepoOrigin = 'open-notebook' | 'notebooklm' | 'github' | 'local-icm';
+
+export interface WorldTreeRepoFile {
+  id: string;
+  path: string;
+  title: string;
+  kind: 'markdown' | 'source' | 'notebook' | 'manifest' | 'receipt';
+  language: string;
+  sizeBytes: number;
+  updatedAt: string;
+  content: string;
+}
+
+export interface WorldTreeRepository {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  origin: WorldTreeRepoOrigin;
+  branch: string;
+  branches: string[];
+  commitHash: string;
+  syncState: 'SYNCED' | 'LOCAL_ONLY' | 'FENCED' | 'PENDING_PROMOTION';
+  notebookRef: string;
+  sourceUrl?: string;
+  updatedAt: string;
+  files: WorldTreeRepoFile[];
+}
+
+export interface WorldTreeLevelEvent {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  summary: string;
+  nodeId: string;
+}
+
+export interface WorldTreeLevelNode {
+  levelId: WorldTreeLevelId;
+  tierOrder: number;
+  name: string;
+  subtitle: string;
+  stratum: 'Roots' | 'Trunk' | 'Canopy' | 'Crown';
+  mind: 'Open-Notebooks' | 'Twin-Bridge' | 'NotebookLM' | 'Excalibur';
+  guardianKnight: string;
+  lockState: WorldTreeLevelLockState;
+  requiresExcaliburLease: boolean;
+  boundCartridgeIds: CartridgeId[];
+  repositories: WorldTreeRepository[];
+  recentEvents: WorldTreeLevelEvent[];
+}
+
+export interface WorldTreeTenantSummary {
+  id: string;
+  name: string;
+  slug: string;
+  organization: string;
+  isolationPolicy: WorldTreeIsolationPolicy;
+  primaryNodeId: string;
+  ramQuotaMb: number;
+  activeBrain: 'open-notebook' | 'notebooklm';
+  authorityEpoch: number;
+  entitledCartridgeIds: CartridgeId[];
+  repoCount: number;
+  sourceCount: number;
+  sealedLevelsCount: number;
+  createdAt: string;
+}
+
+export interface WorldTreeTenant extends WorldTreeTenantSummary {
+  levels: WorldTreeLevelNode[];
+}
+
+export interface WorldTreeNodeHost {
+  nodeId: string;
+  nodeName: string;
+  nodeRole: string;
+  nodeIp: string;
+  hostStatus: WorldTreeNodeHostStatus;
+  localPort: number;
+  localEndpoint: string;
+  syncMode: WorldTreeNodeSyncMode;
+  hostedTenantIds: string[];
+  replicatedEpochs: Record<string, number>;
+  storageUsedMb: number;
+  ramBudgetMb: number;
+  lastReplicatedAt: string;
+}
+
+export interface WorldTreeCloudBrainPayload {
+  activeTenant: WorldTreeTenant;
+  tenants: WorldTreeTenantSummary[];
+  activeNodeHost: WorldTreeNodeHost;
+  nodeHosts: WorldTreeNodeHost[];
+  effectiveAirGapped: boolean;
+  serverTime: string;
+}
+
+export type VoiceMoodId =
+  | 'sovereign'
+  | 'tactical'
+  | 'whimsy'
+  | 'stoic'
+  | 'scholarly'
+  | 'feral'
+  | 'whispered'
+  | 'triumphant';
+
+export interface VoiceMoodPreset {
+  id: VoiceMoodId;
+  label: string;
+  tone: string;
+  accentHex: string;
+  prosody: {
+    pitch: 'low' | 'neutral' | 'elevated';
+    tempo: 'slow' | 'measured' | 'brisk';
+    cadence: 'commanding' | 'staccato' | 'flowing' | 'lyrical';
+    energy: 'subdued' | 'calm' | 'intense' | 'feverish';
+    inflection: 'commanding' | 'analytical' | 'playful' | 'poetic' | 'cynical' | 'inquisitive';
+  };
+  prosodyDirective: string;
+}
+
+export interface ZonosEmotionVector {
+  calm: number;
+  command: number;
+  urgency: number;
+  skepticism: number;
+  empathy: number;
+  whisper: number;
+}
+
+export interface ZonosVoiceConfig {
+  enabled: boolean;
+  modelVariant: 'zonos3-mini-100m-moe' | 'zonos3-mini-webgpu' | 'kokoro-onnx-local';
+  speakingRate: number;
+  pitchVariance: number;
+  language: string;
+  sampleRateHz: 24000 | 44100;
+  targetTtfaMs: number;
+  emotionVector: ZonosEmotionVector;
+  pinnedClipName: string | null;
+  localWorkerUrl: string;
+}
+
+export type VoiceCostTier = 'cache' | 'local_free' | 'remote_free' | 'paid' | 'transcript_only';
+
+export type VoiceRouterLlmTarget =
+  | 'gemini-4-hydrogen'
+  | 'local-edge-router'
+  | 'zonos-hybrid-router';
+
+export type VoiceSynthEngineId =
+  | 'gemini_live'
+  | 'zonos_3_mini'
+  | 'kokoro_onnx'
+  | 'mistral_voxtral'
+  | 'browser_speech';
+
+export interface KnightKnowledgeSource {
+  id: string;
+  name: string;
+  kind: 'spec' | 'script' | 'url';
+  summary: string;
+}
+
+export interface KnightVoiceProfile {
+  id: string;
+  name: string;
+  callsign: string;
+  role: string;
+  division: string;
+  description: string;
+  signatureQuote: string;
+  systemInstruction: string;
+  voiceName: 'Charon' | 'Fenrir' | 'Zephyr' | 'Kore' | 'Puck';
+  voicePersonaId: VoicePersonaId;
+  moodId: VoiceMoodId;
+  preferredEngine: VoiceSynthEngineId;
+  llmTarget: VoiceRouterLlmTarget;
+  riskTier: RiskTier;
+  accentHex: string;
+  traits: string[];
+  sources: KnightKnowledgeSource[];
+  zonos: ZonosVoiceConfig;
+  armor: {
+    armorAlloy: ArmorAlloyId;
+    helmStyle: HelmStyleId;
+    coreColor: CoreColorId;
+    auraIntensity: number;
+  };
+  isCustom?: boolean;
+  updatedAt: string;
+}
+
+export interface OmniVoiceBudgetPolicy {
+  preferLocal: boolean;
+  allowPaid: boolean;
+  maxEstimatedCostUsd: number;
+  requireApprovalForPaid: boolean;
+  fallbackChain: string[];
+}
+
+export type OutspeedTransportProfileId =
+  | 'gemini_ws'
+  | 'outspeed_webrtc'
+  | 'local_lan_relay'
+  | 'browser_offline';
+
+export interface PipecatStageRecord {
+  id: 'transport' | 'vad' | 'stt' | 'llm_router' | 'sentence_agg' | 'tts';
+  label: string;
+  engine: string;
+  enabled: boolean;
+  estimatedLatencyMs: number;
+}
+
+export interface PipecatPipelineConfig {
+  transportProfile: OutspeedTransportProfileId;
+  outspeedRegion: string;
+  bargeInEnabled: boolean;
+  bargeInSensitivity: number;
+  vadSilenceMs: number;
+  sentenceAggregation: 'punctuation' | 'clause' | 'streaming';
+  stages: PipecatStageRecord[];
+}
+
+export interface JarvisAutomationRule {
+  id: string;
+  phrase: string;
+  targetKnightId: string;
+  actionSummary: string;
+  riskTier: RiskTier;
+  requiresBioAuth: boolean;
+  enabled: boolean;
+}
+
+export interface JarvisDispatchConfig {
+  enabled: boolean;
+  wakePhrase: string;
+  continuousListening: boolean;
+  targetDevice: string;
+  rules: JarvisAutomationRule[];
+}
+
+export interface VoiceGovernanceContract {
+  code: string;
+  title: string;
+  status: 'VERIFIED' | 'ACTIVE' | 'GATED';
+  summary: string;
+}
+
+export interface VoiceRouterReceipt {
+  id: string;
+  timestamp: string;
+  prompt: string;
+  source: 'router_bar' | 'jarvis_wake' | 'audition' | 'council';
+  selectedKnightId: string;
+  selectedKnightName: string;
+  llmModel: string;
+  selectedTier: VoiceCostTier;
+  selectedEngine: string;
+  estimatedCostUsd: number;
+  requiresApproval: boolean;
+  approvalStatus: 'APPROVED' | 'AWAITING_EXCALIBUR' | 'AUTO_ALLOWED';
+  confidence: number;
+  reason: string;
+  replyText: string;
+  receiptHash: string;
+}
+
+export interface VoiceCitadelState {
+  knights: KnightVoiceProfile[];
+  moods: VoiceMoodPreset[];
+  omniPolicy: OmniVoiceBudgetPolicy;
+  pipeline: PipecatPipelineConfig;
+  jarvis: JarvisDispatchConfig;
+  contracts: VoiceGovernanceContract[];
+  receipts: VoiceRouterReceipt[];
+  updatedAt: string;
+}
+
 export interface EcosystemSnapshot {
   sequence: number;
   hub: {
@@ -1280,3 +1676,120 @@ export interface EcosystemSnapshot {
   notebooks: NotebookEntry[];
   ledger: ReceiptLedgerEntry[];
 }
+
+export type EmpireHypervisorMode =
+  | 'bare-metal'
+  | 'proxmox-kvm'
+  | 'nixos-microvm'
+  | 'docker-cgroup';
+
+export type EmpireNodeRole = 'local-node' | 'bifrost-bridge' | 'edge-command';
+
+export interface EmpireNodeEndpoint {
+  id: string;
+  role: EmpireNodeRole;
+  roleTag: string;
+  tierLabel: string;
+  name: string;
+  tailscaleIp: string;
+  fqdn: string;
+  routeMode: string;
+  hardware: string;
+  hypervisorMode: EmpireHypervisorMode;
+  status: 'ONLINE' | 'SYNCING' | 'SEALED';
+  latencyMs: number;
+  loadPct: number;
+  localPort: number;
+  summary: string;
+  accentHex: string;
+  primaryAction: { label: string; view: WorkspaceSectionId };
+  secondaryAction: { label: string; view: WorkspaceSectionId };
+}
+
+export interface WatchtowerAlert {
+  id: string;
+  severity: 'INFO' | 'GUARD' | 'CRITICAL';
+  rule: string;
+  sourceNode: string;
+  detail: string;
+  timestamp: string;
+  mitigated: boolean;
+}
+
+export interface EmpireWatchtowerState {
+  cartridgeId: 'pillar-excalibur';
+  status: 'ARMED' | 'ELEVATED' | 'LOCKDOWN';
+  tailscaleAclPolicy: string;
+  blockedProbes24h: number;
+  zeroTrustMeshVerified: boolean;
+  lastSweepAt: string;
+  alerts: WatchtowerAlert[];
+}
+
+export interface EmpireTenantKnightCard {
+  id: string;
+  name: string;
+  callsign: string;
+  archetype: string;
+  alloy: ArmorAlloyId;
+  helm: HelmStyleId;
+  coreColor: CoreColorId;
+  role: string;
+  voicePersonaId: VoicePersonaId;
+  accentHex: string;
+}
+
+export interface EmpireTenantProfile {
+  tenantId: string;
+  slug: string;
+  name: string;
+  organization: string;
+  tailnetDomain: string;
+  worldTreeTenantId: string;
+  hypervisorRuntime: {
+    mode: EmpireHypervisorMode;
+    osImage: string;
+    ramCeilingMb: number;
+    pwaMirrorPort: number;
+    isolatedWorldTreePath: string;
+  };
+  notebookLmBrain: {
+    mode: 'open-notebook' | 'notebooklm';
+    localNotebookCount: number;
+    cloudSyncedSources: number;
+    isolationLabel: string;
+  };
+  nodes: EmpireNodeEndpoint[];
+  allowedCartridgeIds: CartridgeId[];
+  knights: EmpireTenantKnightCard[];
+  activeKnightId: string;
+  watchtower: EmpireWatchtowerState;
+  createdAt: string;
+}
+
+export interface EmpireTenantDirectoryItem {
+  tenantId: string;
+  slug: string;
+  name: string;
+  organization: string;
+  tailnetDomain: string;
+  localNodeName: string;
+  edgeNodeName: string;
+  bridgeNodeName: string;
+  hypervisorMode: EmpireHypervisorMode;
+  allowedCartridgeCount: number;
+  watchtowerStatus: EmpireWatchtowerState['status'];
+}
+
+export interface EmpireTenantSession {
+  sessionToken: string;
+  tenantId: string;
+  operatorHandle: string;
+  tailscalePeerIp: string;
+  bifrostCertSig: string;
+  issuedAt: string;
+  expiresAt: string;
+  gateSecretRequired: boolean;
+  tenant: EmpireTenantProfile;
+}
+
