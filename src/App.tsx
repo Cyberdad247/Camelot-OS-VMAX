@@ -316,6 +316,28 @@ const NAV_PILLARS: NavPillar[] = [
     icon: LayoutDashboard,
     views: ['portfolio'],
   },
+  {
+    id: 'cartridge_kba',
+    cartridgeId: 'kba-executive',
+    slotCode: 'CART-KBA-04',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Kickbox Audio',
+    caption: 'KBA Mastering & Studio Cartridge',
+    icon: AudioLines,
+    views: ['kba'],
+  },
+  {
+    id: 'cartridge_1vizion',
+    cartridgeId: '1vizion-rcrds',
+    slotCode: 'CART-VIZION-06',
+    group: 'cartridge',
+    pinned: false,
+    label: '1VIZION RCRDS',
+    caption: 'ISRC · 3000×3000 Art · Distribution',
+    icon: Layers,
+    views: ['vault'],
+  },
 ];
 
 const ACCENT_HEX: Record<AccentThemeId, string> = {
@@ -328,6 +350,7 @@ const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v16';
 
 export default function App() {
   const [uxStage, setUxStage] = useState<'intro' | 'tenants' | 'workspace'>('intro');
+  const [pwaAuthMethod, setPwaAuthMethod] = useState<'biometric-scan' | 'webauthn-passkey' | 'skip' | null>(null);
   const [shellMode, setShellMode] = useState<'admin' | 'public'>('admin');
   const [shellFading, setShellFading] = useState(false);
   const shellTimerRef = useRef<number | null>(null);
@@ -643,7 +666,9 @@ export default function App() {
     )
       .map((pillar) => {
         const cart = cartMap.get(pillar.cartridgeId);
-        const mounted = cart ? cart.status === 'ACTIVE' : true;
+        const mounted = cart
+          ? cart.status === 'ACTIVE' || (Boolean(pwaAuthMethod || empireSession) && cart.status === 'UNLOCKED')
+          : true;
         const pinned = cart?.pinned ?? pillar.pinned;
         const ramMb = cart?.ramFootprintMb ?? 48;
         const visibleViews = pillar.views.filter((v) => enabledSectionSet.has(v));
@@ -657,7 +682,7 @@ export default function App() {
         };
       })
       .filter((p) => p.visibleViews.length > 0);
-  }, [snapshot?.cartridges, enabledSectionSet, empireSession?.tenant?.allowedCartridgeIds]);
+  }, [snapshot?.cartridges, enabledSectionSet, empireSession, pwaAuthMethod]);
 
   const visiblePillars = useMemo(
     () => pillarRackItems.filter((p) => p.mounted),
@@ -793,7 +818,12 @@ export default function App() {
   if (uxStage === 'intro') {
     return (
       <div key="stage-bio-auth" className="min-h-dvh w-full bg-[#06080d] text-[#f5f5f5]">
-        <CinematicBioAuthIntro onUnlocked={() => setUxStage('tenants')} />
+        <CinematicBioAuthIntro
+          onUnlocked={(method) => {
+            setPwaAuthMethod(method);
+            setUxStage('tenants');
+          }}
+        />
         <OfflineIndicator />
       </div>
     );
@@ -904,7 +934,7 @@ export default function App() {
           activeEmpireLabel={
             empireSession && activeEmpireNode
               ? `${empireSession.tenant.name} · ${activeEmpireNode.name}`
-              : 'Tenant Video Deck'
+              : 'Hardware Empire Deck'
           }
           onSelectHub={() => setUxStage('tenants')}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}

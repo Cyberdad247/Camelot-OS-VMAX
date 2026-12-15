@@ -1685,7 +1685,11 @@ export type EmpireHypervisorMode =
   | 'nixos-microvm'
   | 'docker-cgroup';
 
-export type EmpireNodeRole = 'local-node' | 'bifrost-bridge' | 'edge-command';
+export type EmpireNodeRole =
+  | 'local-node'
+  | 'authority-gate'
+  | 'bifrost-bridge'
+  | 'edge-command';
 
 export interface EmpireNodeEndpoint {
   id: string;
@@ -1735,6 +1739,27 @@ export interface EmpireNodeDiagnosticSweep {
   httpStatus: number | null;
   httpTtfbMs: number | null;
   checks: EmpireDiagnosticCheck[];
+}
+
+export interface EmpireNodeTelemetryPoint {
+  nodeId: string;
+  nodeName: string;
+  role: EmpireNodeEndpoint['role'];
+  cpuLoadPct: number;
+  systemLoadAvg1m: number;
+  eventLoopLagMs: number;
+  probeLatencyMs: number;
+  packetLossPct: number;
+  reachable: boolean;
+  source: 'os-host' | 'authority-hsm' | 'tailnet-edge' | 'bifrost-relay';
+}
+
+export interface EmpireTelemetrySampleResponse {
+  tenantId: string;
+  sampledAt: string;
+  hostCpuCores: number;
+  hostMemUsedPct: number;
+  nodes: EmpireNodeTelemetryPoint[];
 }
 
 export interface WatchtowerAlert {
@@ -1848,8 +1873,10 @@ export interface EmpireTenantDirectoryItem {
   organization: string;
   tailnetDomain: string;
   localNodeName: string;
+  authorityNodeName?: string;
   edgeNodeName: string;
   bridgeNodeName: string;
+  clusterNodesSummary?: string[];
   hypervisorMode: EmpireHypervisorMode;
   allowedCartridgeCount: number;
   watchtowerStatus: EmpireWatchtowerState['status'];

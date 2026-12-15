@@ -24,10 +24,15 @@ import type {
   EcosystemSnapshot,
   EmpireNodeDiagnosticSweep,
   EmpireNodeEndpoint,
+  EmpireTelemetrySampleResponse,
   EmpireTenantSession,
   WorkspaceSectionId,
 } from '../shared/types.ts';
 import { CAMELOT_FIVE_PILLARS } from '../assets/camelotMediaAssets.ts';
+import {
+  EmpireNodeTelemetryGraphs,
+  type EmpireTelemetryTimelinePoint,
+} from './EmpireNodeTelemetryGraphs.tsx';
 
 interface LocalNodeIcmMiniProps {
   fileCount: number;
@@ -97,12 +102,14 @@ function isSafeHttpsUrl(raw?: string): raw is string {
 
 function getRoleIcon(role: EmpireNodeEndpoint['role']): LucideIcon {
   if (role === 'local-node') return Monitor;
+  if (role === 'authority-gate') return ShieldCheck;
   if (role === 'bifrost-bridge') return GitBranch;
   return Smartphone;
 }
 
 function getRoleBorderClass(role: EmpireNodeEndpoint['role']): string {
   if (role === 'local-node') return 'border-[#d4af37]/75';
+  if (role === 'authority-gate') return 'border-amber-400/75';
   if (role === 'bifrost-bridge') return 'border-cyan-400/75';
   return 'border-emerald-400/75';
 }
@@ -114,6 +121,14 @@ function getRoleGlowVars(role: EmpireNodeEndpoint['role']): CSSProperties {
       ['--card-glow' as string]: 'rgba(212, 175, 55, 0.15)',
       ['--card-glow-strong' as string]: 'rgba(212, 175, 55, 0.27)',
       ['--card-glow-soft' as string]: 'rgba(212, 175, 55, 0.08)',
+    };
+  }
+  if (role === 'authority-gate') {
+    return {
+      ['--card-sheen' as string]: 'rgba(245, 158, 11, 0.19)',
+      ['--card-glow' as string]: 'rgba(245, 158, 11, 0.16)',
+      ['--card-glow-strong' as string]: 'rgba(245, 158, 11, 0.28)',
+      ['--card-glow-soft' as string]: 'rgba(245, 158, 11, 0.08)',
     };
   }
   if (role === 'bifrost-bridge') {
@@ -134,6 +149,7 @@ function getRoleGlowVars(role: EmpireNodeEndpoint['role']): CSSProperties {
 
 function getRoleTextClass(role: EmpireNodeEndpoint['role']): string {
   if (role === 'local-node') return 'text-[#d4af37]';
+  if (role === 'authority-gate') return 'text-amber-400';
   if (role === 'bifrost-bridge') return 'text-cyan-400';
   return 'text-emerald-400';
 }
@@ -449,23 +465,23 @@ function BridgeConnector({
   return (
     <>
       <div
-        className="hidden lg:flex flex-col items-center justify-center w-14 shrink-0 select-none"
+        className="hidden xl:flex flex-col items-center justify-center w-9 shrink-0 select-none"
         aria-hidden="true"
       >
         <div className="relative w-full h-[2px] bg-white/12 overflow-hidden">
           <div
-            className={`absolute inset-y-0 w-5 ${leftColor} bifrost-beam-fwd ${
+            className={`absolute inset-y-0 w-4 ${leftColor} bifrost-beam-fwd ${
               active ? 'opacity-100' : 'opacity-45'
             }`}
           />
           <div
-            className={`absolute inset-y-0 w-4 ${rightColor} bifrost-beam-rev ${
+            className={`absolute inset-y-0 w-3 ${rightColor} bifrost-beam-rev ${
               active ? 'opacity-90' : 'opacity-30'
             }`}
           />
         </div>
         <span
-          className={`mt-2 font-mono text-[9px] uppercase tracking-[0.18em] ${
+          className={`mt-2 font-mono text-[8px] uppercase tracking-[0.14em] ${
             active ? 'text-neutral-200' : 'text-neutral-600'
           }`}
         >
@@ -474,10 +490,10 @@ function BridgeConnector({
       </div>
 
       <div
-        className="flex lg:hidden items-center justify-center gap-2 py-1 select-none"
+        className="flex xl:hidden items-center justify-center gap-2 py-1 select-none"
         aria-hidden="true"
       >
-        <div className="relative w-[2px] h-7 bg-white/12 overflow-hidden">
+        <div className="relative w-[2px] h-6 bg-white/12 overflow-hidden">
           <div
             className={`absolute inset-x-0 h-3 ${leftColor} bifrost-beam-y ${
               active ? 'opacity-100' : 'opacity-50'
@@ -496,6 +512,7 @@ function EmpireNodeCard3D({
   node,
   selected,
   latencyMs,
+  loadPct,
   pingPulseKey,
   onSelect,
   localNodeIcm,
@@ -504,6 +521,7 @@ function EmpireNodeCard3D({
   node: EmpireNodeEndpoint;
   selected: boolean;
   latencyMs: number;
+  loadPct: number;
   pingPulseKey: number;
   onSelect: () => void;
   localNodeIcm?: LocalNodeIcmMiniProps;
@@ -638,7 +656,7 @@ function EmpireNodeCard3D({
                 ? node.endpointUrl.replace(/^https?:\/\//, '')
                 : `${node.tailscaleIp}:${node.localPort}`}
             </span>
-            <span className="text-neutral-500 shrink-0">LOAD {node.loadPct}%</span>
+            <span className="text-neutral-500 shrink-0">LOAD {loadPct}%</span>
           </div>
 
           <div className="empire-z-mid relative mt-3 flex items-center justify-between text-[11px] font-mono">
@@ -671,9 +689,11 @@ export function TailscaleEmpireCartridgeView({
   const nodes = tenant.nodes;
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
   const localNode = nodes.find((n) => n.role === 'local-node') ?? nodes[0];
+  const authorityNode = nodes.find((n) => n.role === 'authority-gate') ?? nodes[1] ?? nodes[0];
   const edgeNode = nodes.find((n) => n.role === 'edge-command') ?? nodes[nodes.length - 1];
 
   const [latencies, setLatencies] = useState<Record<string, number>>({});
+  const [liveLoads, setLiveLoads] = useState<Record<string, number>>({});
   const [probeStatus, setProbeStatus] = useState<Record<string, 'live' | 'unreachable'>>({});
   const [pinging, setPinging] = useState(false);
   const [pingPulseKeys, setPingPulseKeys] = useState<Record<string, number>>({});
@@ -692,7 +712,15 @@ export function TailscaleEmpireCartridgeView({
   const [browserProbe, setBrowserProbe] = useState<BrowserProbeSummary | null>(null);
   const [rttHistory, setRttHistory] = useState<TelemetrySamplePoint[]>([]);
 
+  // Live Multi-Node Telemetry Graphs (Cybertronia + Excalibur + S26)
+  const [telemetryHistory, setTelemetryHistory] = useState<EmpireTelemetryTimelinePoint[]>([]);
+  const [telemetryPolling, setTelemetryPolling] = useState<boolean>(true);
+  const [telemetryIntervalMs, setTelemetryIntervalMs] = useState<number>(2500);
+  const [telemetrySamplingBusy, setTelemetrySamplingBusy] = useState<boolean>(false);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
+
   const getLatency = (node: EmpireNodeEndpoint) => latencies[node.id] ?? node.latencyMs;
+  const getLoad = (node: EmpireNodeEndpoint) => liveLoads[node.id] ?? node.loadPct;
 
   const probeEndpointFromBrowser = useCallback(
     async (url: string): Promise<{ ok: boolean; rttMs: number }> => {
@@ -819,6 +847,147 @@ export function TailscaleEmpireCartridgeView({
     return () => window.clearInterval(timer);
   }, [diagLivePoll, runS26DiagnosticSweep]);
 
+  const collectTelemetrySample = useCallback(
+    async (burstCount = 1, forceServerProbe = false) => {
+      setTelemetrySamplingBusy(true);
+      try {
+        const apiStart = performance.now();
+        const telemetryPromise = fetch(
+          `/api/empire/tenants/telemetry${forceServerProbe ? '?probe=1' : ''}`,
+          {
+            headers: {
+              Authorization: `Bearer ${empireSession.sessionToken}`,
+            },
+            cache: 'no-store',
+          },
+        ).then(async (res) => {
+          const rttMs = Math.max(1, Math.round((performance.now() - apiStart) * 10) / 10);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          return { data: data as EmpireTelemetrySampleResponse, httpRttMs: rttMs };
+        });
+
+        let edgeBrowserSamples: { ok: boolean; rttMs: number }[] = [];
+        if (edgeNode && isSafeHttpsUrl(edgeNode.endpointUrl)) {
+          for (let i = 0; i < burstCount; i += 1) {
+            edgeBrowserSamples.push(await probeEndpointFromBrowser(edgeNode.endpointUrl));
+          }
+        }
+
+        const { data: telemetry, httpRttMs } = await telemetryPromise;
+        const localPoint = telemetry.nodes.find((n) => n.role === 'local-node');
+        const authPoint = telemetry.nodes.find((n) => n.role === 'authority-gate');
+        const edgePoint = telemetry.nodes.find((n) => n.role === 'edge-command');
+        const bridgePoint = telemetry.nodes.find((n) => n.role === 'bifrost-bridge');
+
+        const edgeSuccesses = edgeBrowserSamples.filter((s) => s.ok).length;
+        const edgeBrowserReachable = edgeSuccesses > 0;
+        const edgeBrowserLossPct =
+          edgeBrowserSamples.length > 0
+            ? Math.round(((edgeBrowserSamples.length - edgeSuccesses) / edgeBrowserSamples.length) * 100)
+            : null;
+        const edgeBrowserAvgMs =
+          edgeBrowserSamples.length > 0
+            ? Math.round(
+                (edgeBrowserSamples.reduce((acc, s) => acc + s.rttMs, 0) / edgeBrowserSamples.length) *
+                  10,
+              ) / 10
+            : null;
+
+        const cyberSample = {
+          latencyMs: Math.round((httpRttMs * 0.4 + (localPoint?.probeLatencyMs ?? 1.5)) * 10) / 10,
+          packetLossPct: localPoint?.packetLossPct ?? 0,
+          cpuLoadPct: localPoint?.cpuLoadPct ?? localNode.loadPct,
+          reachable: localPoint?.reachable ?? true,
+        };
+
+        const excaliburSample = {
+          latencyMs: Math.round((httpRttMs * 0.55 + (authPoint?.probeLatencyMs ?? 2.2)) * 10) / 10,
+          packetLossPct: authPoint?.packetLossPct ?? 0,
+          cpuLoadPct: authPoint?.cpuLoadPct ?? authorityNode.loadPct,
+          reachable: authPoint?.reachable ?? true,
+        };
+
+        const s26Reachable = edgeBrowserReachable || Boolean(edgePoint?.reachable);
+        const s26Sample = {
+          latencyMs: edgeBrowserReachable && edgeBrowserAvgMs !== null
+            ? edgeBrowserAvgMs
+            : edgePoint?.probeLatencyMs ?? edgeNode.latencyMs,
+          packetLossPct: edgeBrowserReachable
+            ? edgeBrowserLossPct ?? 0
+            : edgePoint?.reachable
+              ? edgePoint.packetLossPct
+              : edgeBrowserLossPct ?? edgePoint?.packetLossPct ?? 100,
+          cpuLoadPct: edgePoint?.cpuLoadPct ?? edgeNode.loadPct,
+          reachable: s26Reachable,
+        };
+
+        const timeLabel = new Date(telemetry.sampledAt).toLocaleTimeString([], {
+          hour12: false,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+
+        setTelemetryHistory((prev) =>
+          [
+            ...prev,
+            {
+              ts: timeLabel,
+              sampledAt: telemetry.sampledAt,
+              cybertronia: cyberSample,
+              excalibur: excaliburSample,
+              s26: s26Sample,
+              hostCpuCores: telemetry.hostCpuCores,
+              hostMemUsedPct: telemetry.hostMemUsedPct,
+            },
+          ].slice(-24),
+        );
+
+        setLatencies((prev) => ({
+          ...prev,
+          [localNode.id]: Math.round(cyberSample.latencyMs),
+          [authorityNode.id]: Math.round(excaliburSample.latencyMs),
+          ...(edgeNode ? { [edgeNode.id]: Math.round(s26Sample.latencyMs) } : {}),
+        }));
+
+        setLiveLoads((prev) => ({
+          ...prev,
+          [localNode.id]: Math.round(cyberSample.cpuLoadPct),
+          [authorityNode.id]: Math.round(excaliburSample.cpuLoadPct),
+          ...(bridgePoint ? { [bridgePoint.nodeId]: Math.round(bridgePoint.cpuLoadPct) } : {}),
+          ...(edgeNode ? { [edgeNode.id]: Math.round(s26Sample.cpuLoadPct) } : {}),
+        }));
+
+        if (edgeNode && isSafeHttpsUrl(edgeNode.endpointUrl)) {
+          setProbeStatus((prev) => ({
+            ...prev,
+            [edgeNode.id]: s26Reachable ? 'live' : 'unreachable',
+          }));
+        }
+
+        setTelemetryError(null);
+      } catch (err) {
+        setTelemetryError(err instanceof Error ? err.message : 'Unable to sample node telemetry.');
+      } finally {
+        setTelemetrySamplingBusy(false);
+      }
+    },
+    [authorityNode.id, authorityNode.loadPct, edgeNode, empireSession.sessionToken, localNode.id, localNode.loadPct, probeEndpointFromBrowser],
+  );
+
+  useEffect(() => {
+    void collectTelemetrySample(1, false);
+  }, [collectTelemetrySample]);
+
+  useEffect(() => {
+    if (!telemetryPolling) return;
+    const timer = window.setInterval(() => {
+      void collectTelemetrySample(1, false);
+    }, telemetryIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [telemetryPolling, telemetryIntervalMs, collectTelemetrySample]);
+
   const handlePing = async (targetId: string | 'all') => {
     setPinging(true);
     const t0 = performance.now();
@@ -929,13 +1098,13 @@ export function TailscaleEmpireCartridgeView({
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#d4af37]">
-            SLOT-08 Cartridge · Tailscale Local Empire ({tenant.tailnetDomain})
+            PWA Shell Authorized · Hardware Empire ({tenant.tailnetDomain})
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-wide mt-1">
-            {tenant.name} — Node Triad
+            {tenant.name} — Hardware Cluster
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-neutral-400 tabular-nums">
-            <span>{tenant.hypervisorRuntime.osImage}</span>
+            <span>{nodes.map((n) => n.name).join(' · ')}</span>
             <span className="text-white/15">|</span>
             <span>
               Local Mirror: http://{localNode.tailscaleIp}:{tenant.hypervisorRuntime.pwaMirrorPort}
@@ -961,7 +1130,7 @@ export function TailscaleEmpireCartridgeView({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#101722] hover:bg-[#162030] text-neutral-100 border border-white/15 hover:border-cyan-400/50 transition-colors whitespace-nowrap cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5 text-cyan-300" />
-            Tenant Carousel
+            Hardware Empires
           </button>
           <button
             type="button"
@@ -975,50 +1144,55 @@ export function TailscaleEmpireCartridgeView({
         </div>
       </header>
 
-      {/* 2D Mesh Triad + 3D Perspective Node Selector Cards */}
+      {/* 2D Mesh Cluster + 3D Perspective Hardware Node Cards */}
       <section
-        aria-label="Tailscale Local Empire Node Triad"
-        className="flex flex-col lg:flex-row lg:items-stretch gap-2 lg:gap-0 py-2"
+        aria-label="Tailscale Hardware Empire Cluster"
+        className="flex flex-col xl:flex-row xl:items-stretch gap-2.5 xl:gap-0 py-2"
       >
-        <EmpireNodeCard3D
-          node={nodes[0]}
-          selected={selectedNode.id === nodes[0].id}
-          latencyMs={getLatency(nodes[0])}
-          pingPulseKey={pingPulseKeys[nodes[0].id] ?? 0}
-          onSelect={() => onSelectNode(nodes[0].id)}
-          localNodeIcm={localNodeIcmProps}
-        />
+        {nodes.map((node, idx) => {
+          const nextNode = nodes[idx + 1];
+          const connectorLabel =
+            node.role === 'local-node'
+              ? 'HSM'
+              : node.role === 'authority-gate'
+                ? 'WG-HUB'
+                : 'BIFROST';
+          const leftColor =
+            node.role === 'local-node'
+              ? 'bg-[#d4af37]'
+              : node.role === 'authority-gate'
+                ? 'bg-amber-400'
+                : 'bg-cyan-400';
+          const rightColor =
+            nextNode?.role === 'authority-gate'
+              ? 'bg-amber-400'
+              : nextNode?.role === 'bifrost-bridge'
+                ? 'bg-cyan-400'
+                : 'bg-emerald-400';
 
-        <BridgeConnector
-          active={selectedNode.id === nodes[0].id || selectedNode.id === nodes[1].id}
-          leftColor="bg-[#d4af37]"
-          rightColor="bg-cyan-400"
-          label="WG-LAN"
-        />
-
-        <EmpireNodeCard3D
-          node={nodes[1]}
-          selected={selectedNode.id === nodes[1].id}
-          latencyMs={getLatency(nodes[1])}
-          pingPulseKey={pingPulseKeys[nodes[1].id] ?? 0}
-          onSelect={() => onSelectNode(nodes[1].id)}
-        />
-
-        <BridgeConnector
-          active={selectedNode.id === nodes[1].id || selectedNode.id === nodes[2].id}
-          leftColor="bg-cyan-400"
-          rightColor="bg-emerald-400"
-          label="BIFROST"
-        />
-
-        <EmpireNodeCard3D
-          node={nodes[2]}
-          selected={selectedNode.id === nodes[2].id}
-          latencyMs={getLatency(nodes[2])}
-          pingPulseKey={pingPulseKeys[nodes[2].id] ?? 0}
-          onSelect={() => onSelectNode(nodes[2].id)}
-          s26Telemetry={s26TelemetryProps}
-        />
+          return (
+            <div key={node.id} className="contents">
+              <EmpireNodeCard3D
+                node={node}
+                selected={selectedNode.id === node.id}
+                latencyMs={getLatency(node)}
+                loadPct={getLoad(node)}
+                pingPulseKey={pingPulseKeys[node.id] ?? 0}
+                onSelect={() => onSelectNode(node.id)}
+                localNodeIcm={node.role === 'local-node' ? localNodeIcmProps : undefined}
+                s26Telemetry={node.role === 'edge-command' ? s26TelemetryProps : undefined}
+              />
+              {nextNode && (
+                <BridgeConnector
+                  active={selectedNode.id === node.id || selectedNode.id === nextNode.id}
+                  leftColor={leftColor}
+                  rightColor={rightColor}
+                  label={connectorLabel}
+                />
+              )}
+            </div>
+          );
+        })}
       </section>
 
       {/* Focused Selected-Node Control Strip */}
@@ -1216,6 +1390,87 @@ export function TailscaleEmpireCartridgeView({
             </p>
           </div>
         )}
+      </section>
+
+      {/* Live Multi-Channel Telemetry Graphs (Ping Latency, Packet Loss, CPU Load) */}
+      <EmpireNodeTelemetryGraphs
+        history={telemetryHistory}
+        cybertroniaLabel={localNode.name}
+        excaliburLabel={authorityNode.name}
+        s26Label={edgeNode?.name ?? 'S26'}
+        polling={telemetryPolling}
+        samplingBusy={telemetrySamplingBusy}
+        intervalMs={telemetryIntervalMs}
+        errorText={telemetryError}
+        onTogglePolling={() => setTelemetryPolling((v) => !v)}
+        onChangeInterval={(ms) => setTelemetryIntervalMs(ms)}
+        onSampleNow={() => void collectTelemetrySample(3, true)}
+      />
+
+      {/* Authorized PWA Shell Cartridges Bay (Kickbox Audio, 1VIZION RCRDS, Excalibur, Drive, etc.) */}
+      <section aria-label="Authorized PWA Shell Cartridges" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-300">
+              Authorized PWA Shell · Entitled Cartridges ({tenant.allowedCartridgeIds.length})
+            </div>
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Kickbox Audio, 1VIZION RCRDS, and modular Citadel systems run as authorized Cartridges inside your {tenant.name} hardware empire.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('vault')}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            Manage Full Cartridge Vault
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {snapshot.cartridges
+            .filter((cart) => {
+              const allowed = tenant.allowedCartridgeIds.includes(cart.id);
+              const isHighlighted =
+                cart.kind !== 'pillar' ||
+                cart.id === 'pillar-google-drive' ||
+                cart.id === 'pillar-watchtower' ||
+                cart.id === 'pillar-knight-carousel';
+              return allowed && isHighlighted;
+            })
+            .map((cart) => {
+              const targetView = cart.targetView ?? 'vault';
+              return (
+                <button
+                  key={cart.id}
+                  type="button"
+                  onClick={() => onNavigate(targetView)}
+                  className="group p-3.5 text-left border border-white/12 hover:border-cyan-400/55 bg-[#0b1017] hover:bg-[#101824] transition-colors flex flex-col justify-between gap-2.5 cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <span className="text-[#d4af37]">{cart.slotCode ?? cart.code}</span>
+                      <span className="text-emerald-400">AUTHORIZED</span>
+                    </div>
+                    <div className="font-display text-sm font-semibold text-white mt-1 truncate">
+                      {cart.name}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5 truncate">
+                      {cart.enterprise} · {cart.category}
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-white/8 flex items-center justify-between font-mono text-[10px] text-neutral-400">
+                    <span>{cart.ramFootprintMb} MB</span>
+                    <span className="inline-flex items-center gap-1 text-cyan-300 group-hover:text-white">
+                      Open Cartridge
+                      <ArrowUpRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+        </div>
       </section>
 
       {/* Unified Camelot-Ecosystem 5-Pillar Architecture Deck */}

@@ -31,13 +31,16 @@ const SELECTABLE_CARTRIDGES: Array<{ id: CartridgeId; label: string; pinned?: bo
   { id: 'pillar-icm', label: 'ICM File Hub (Pure File Sharing)', pinned: true },
   { id: 'pillar-watchtower', label: 'Defense Watchtower Cartridge', pinned: true },
   { id: 'pillar-excalibur', label: 'Excalibur Authority Gate', pinned: true },
-  { id: 'pillar-empire', label: 'Tailscale Empire Triad' },
+  { id: 'kba-executive', label: 'Kickbox Audio (Enterprise Cartridge)' },
+  { id: '1vizion-rcrds', label: '1VIZION RCRDS (Label Cartridge)' },
+  { id: 'digital-factory', label: 'Digital Factory & Midas Cartridge' },
+  { id: 'pillar-empire', label: 'Tailscale Hardware Empire Mesh' },
   { id: 'pillar-google-drive', label: 'Google Drive & ICM Bridge' },
-  { id: 'pillar-knight-carousel', label: 'Avatar Knight Carousel' },
+  { id: 'pillar-knight-carousel', label: 'Avatar Knight Sanctum' },
   { id: 'pillar-knights', label: '3D Knight Forge & World Tree' },
   { id: 'pillar-vault', label: 'NotebookLM CloudBrain & Vault' },
-  { id: 'pillar-compute', label: 'Bifrost & Hypervisor' },
-  { id: 'pillar-voice-citadel', label: 'Voice Citadel Router' },
+  { id: 'pillar-compute', label: 'Bifrost & Camelot-VPS Control' },
+  { id: 'pillar-voice-citadel', label: 'OmniVoice Citadel Router' },
   { id: 'pillar-portfolio', label: 'Portfolio & Brand CMS' },
 ];
 
@@ -57,7 +60,7 @@ export function EmpireTenantLoginModal({
   const [operatorHandle, setOperatorHandle] = useState('Arch-Sovereign');
   const [gateSecret, setGateSecret] = useState('');
 
-  // Forge new tenant empire fields
+  // Forge new hardware empire fields
   const [newName, setNewName] = useState('');
   const [newOrg, setNewOrg] = useState('');
   const [newLocalNode, setNewLocalNode] = useState('');
@@ -73,6 +76,8 @@ export function EmpireTenantLoginModal({
     'pillar-knights',
     'pillar-vault',
     'pillar-compute',
+    'kba-executive',
+    '1vizion-rcrds',
   ]);
 
   const [busy, setBusy] = useState(false);
@@ -159,10 +164,10 @@ export function EmpireTenantLoginModal({
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 bg-[#080b10]">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#d4af37]">
-              Bifrost Bridge · Tailscale Zero-Trust Tenant Gate
+              Bifrost Bridge · Hardware Node Empires &amp; PWA Cartridges
             </div>
             <h2 className="font-display text-lg font-semibold text-white mt-0.5">
-              Connect to Empirical Local Empire
+              Connect to Hardware Node Empire
             </h2>
           </div>
           {closable && (
@@ -192,7 +197,7 @@ export function EmpireTenantLoginModal({
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
-            Tailscale Tenant Login
+            Hardware Empire Login
           </button>
           <button
             type="button"
@@ -207,7 +212,7 @@ export function EmpireTenantLoginModal({
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
-            Forge Tenant Empire
+            Forge Hardware Empire
           </button>
         </div>
 
@@ -223,7 +228,7 @@ export function EmpireTenantLoginModal({
             <>
               <div className="space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-neutral-400">
-                  Select Tenant Empirical Local Empire
+                  Select Hardware Node Empire
                 </div>
                 <div className="grid grid-cols-1 gap-2.5">
                   {directory.map((item) => {
@@ -255,8 +260,14 @@ export function EmpireTenantLoginModal({
                         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-neutral-400">
                           <span className="inline-flex items-center gap-1">
                             <Monitor className="w-3 h-3 text-[#d4af37]" />
-                            {item.localNodeName} ({item.hypervisorMode})
+                            {item.localNodeName}
                           </span>
+                          {item.authorityNodeName && (
+                            <span className="inline-flex items-center gap-1">
+                              <Shield className="w-3 h-3 text-amber-400" />
+                              {item.authorityNodeName}
+                            </span>
+                          )}
                           <span className="inline-flex items-center gap-1">
                             <GitBranch className="w-3 h-3 text-cyan-400" />
                             {item.bridgeNodeName}
@@ -306,26 +317,26 @@ export function EmpireTenantLoginModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                    Empire Tenant Name
+                    Hardware Empire Name
                   </label>
                   <input
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Avalon Forge"
+                    placeholder="e.g. Avalon Rig"
                     maxLength={48}
                     className="w-full px-3 py-2 text-xs bg-[#080b10] border border-white/15 text-white focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="block font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                    Organization
+                    Hardware Cluster Role
                   </label>
                   <input
                     type="text"
                     value={newOrg}
                     onChange={(e) => setNewOrg(e.target.value)}
-                    placeholder="e.g. Avalon Studios LLC"
+                    placeholder="e.g. Studio Rack · Tailscale Mesh"
                     maxLength={64}
                     className="w-full px-3 py-2 text-xs bg-[#080b10] border border-white/15 text-white focus:border-[#d4af37] focus:outline-none"
                   />
@@ -338,7 +349,7 @@ export function EmpireTenantLoginModal({
                     type="text"
                     value={newLocalNode}
                     onChange={(e) => setNewLocalNode(e.target.value)}
-                    placeholder="e.g. Avalon-BareMetal-01"
+                    placeholder="e.g. Cybertronia-Node-02"
                     maxLength={36}
                     className="w-full px-3 py-2 text-xs bg-[#080b10] border border-white/15 text-white focus:border-[#d4af37] focus:outline-none"
                   />
@@ -351,7 +362,7 @@ export function EmpireTenantLoginModal({
                     type="text"
                     value={newEdgeNode}
                     onChange={(e) => setNewEdgeNode(e.target.value)}
-                    placeholder="e.g. Galaxy S26 Edge"
+                    placeholder="e.g. S26 Edge Terminal"
                     maxLength={36}
                     className="w-full px-3 py-2 text-xs bg-[#080b10] border border-white/15 text-white focus:border-[#d4af37] focus:outline-none"
                   />
@@ -388,7 +399,7 @@ export function EmpireTenantLoginModal({
               <div className="space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                   <Layers className="w-3 h-3 text-[#d4af37]" />
-                  Allowed Cartridge Hub Entitlements
+                  Authorized PWA Shell Cartridges
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {SELECTABLE_CARTRIDGES.map((cart) => {
@@ -412,7 +423,7 @@ export function EmpireTenantLoginModal({
                           {cart.label}
                         </span>
                         <span className={`font-mono text-[10px] ${active ? 'text-emerald-400' : 'text-neutral-600'}`}>
-                          {active ? 'ALLOWED' : 'DENIED'}
+                          {active ? 'AUTHORIZED' : 'LOCKED'}
                         </span>
                       </button>
                     );
@@ -427,7 +438,7 @@ export function EmpireTenantLoginModal({
         <div className="px-5 py-3.5 border-t border-white/10 bg-[#080b10] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 font-mono text-[10px] text-neutral-500">
             <Shield className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Ed25519 Bifrost Session · Memory-Only Bearer Token</span>
+            <span>Ed25519 Bifrost Session · Hardware Empire Lease</span>
           </div>
           <div className="flex items-center gap-2">
             {closable && (
@@ -448,8 +459,8 @@ export function EmpireTenantLoginModal({
               {busy
                 ? 'Handshaking Bifrost…'
                 : mode === 'login'
-                  ? 'Enter Empirical Empire'
-                  : 'Forge & Enter Empire'}
+                  ? 'Mount Hardware Empire'
+                  : 'Forge & Mount Empire'}
             </button>
           </div>
         </div>

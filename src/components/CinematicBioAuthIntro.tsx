@@ -394,7 +394,7 @@ export function CinematicBioAuthIntro({ onUnlocked }: CinematicBioAuthIntroProps
       <main className="relative z-20 flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
         <div className="max-w-3xl mx-auto space-y-6 animate-page-fade-enter">
           <div className="text-xs font-mono tracking-[0.26em] uppercase text-[#d4af37]">
-            Arthurian Sovereign Operating System
+            Camelot-OS PWA Shell · Excalibur Bio-Auth
           </div>
 
           <h1 className="font-display text-4xl sm:text-6xl font-semibold tracking-[0.12em] text-white leading-tight">
@@ -402,7 +402,7 @@ export function CinematicBioAuthIntro({ onUnlocked }: CinematicBioAuthIntroProps
           </h1>
 
           <p className="text-sm sm:text-base text-neutral-300 max-w-xl mx-auto leading-relaxed">
-            Authenticate through the biometric authority seal to mount your Tailscale Local Empire, Five-Pillar Cartridge Deck, and Avatar Knight Sanctum.
+            Authorize the PWA Shell via biometric seal or passkey to connect your Hardware Empires (Cybertronia · Excalibur · S26 · Camelot-VPS Hub) and access entitled Cartridges.
           </p>
 
           {/* Interactive Biometric Seal */}

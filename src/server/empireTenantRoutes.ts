@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import os from 'node:os';
 import tls from 'node:tls';
 import type { Express, Request, Response } from 'express';
 import { ai, formatGeminiError, hasGeminiKey, ttsAi } from './geminiClients.ts';
@@ -11,6 +12,8 @@ import type {
   EmpireHypervisorMode,
   EmpireNodeDiagnosticSweep,
   EmpireNodeEndpoint,
+  EmpireNodeTelemetryPoint,
+  EmpireTelemetrySampleResponse,
   EmpireTenantDirectoryItem,
   EmpireTenantKnightCard,
   EmpireTenantProfile,
@@ -51,6 +54,12 @@ const ALLOWED_PILLAR_CARTRIDGES = new Set<CartridgeId>([
   'pillar-compute',
   'pillar-vault',
   'pillar-voice-citadel',
+  'kba-executive',
+  '1vizion-rcrds',
+  'digital-factory',
+  'excalibur-ecc',
+  'ecosystem-pwa',
+  'cloudbrain-twin',
 ]);
 
 const ALLOWED_HYPERVISOR_MODES = new Set<EmpireHypervisorMode>([
@@ -113,6 +122,7 @@ function timingSafeTextEqual(a: string, b: string): boolean {
 
 function buildDirectoryItem(tenant: EmpireTenantProfile): EmpireTenantDirectoryItem {
   const localNode = tenant.nodes.find((n) => n.role === 'local-node');
+  const authorityNode = tenant.nodes.find((n) => n.role === 'authority-gate');
   const bridgeNode = tenant.nodes.find((n) => n.role === 'bifrost-bridge');
   const edgeNode = tenant.nodes.find((n) => n.role === 'edge-command');
   return {
@@ -122,8 +132,10 @@ function buildDirectoryItem(tenant: EmpireTenantProfile): EmpireTenantDirectoryI
     organization: tenant.organization,
     tailnetDomain: tenant.tailnetDomain,
     localNodeName: localNode?.name ?? 'Local OS Node',
-    bridgeNodeName: bridgeNode?.name ?? 'Camelot VPS',
-    edgeNodeName: edgeNode?.name ?? 'Edge Terminal',
+    authorityNodeName: authorityNode?.name,
+    bridgeNodeName: bridgeNode?.name ?? 'Camelot-VPS Hub',
+    edgeNodeName: edgeNode?.name ?? 'S26 Edge',
+    clusterNodesSummary: tenant.nodes.map((n) => n.name),
     hypervisorMode: tenant.hypervisorRuntime.mode,
     allowedCartridgeCount: tenant.allowedCartridgeIds.length,
     watchtowerStatus: tenant.watchtower.status,
@@ -135,17 +147,17 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
 
   const archSovereign: EmpireTenantProfile = {
     tenantId: 'arch-sovereign',
-    slug: 'arch-sovereign',
-    name: 'Arch-Sovereign',
-    organization: 'Invisioned Marketing · Camelot Core',
-    tailnetDomain: 'arch-sovereign.ts.net',
+    slug: 'cybertronia',
+    name: 'Cybertronia',
+    organization: 'PWA Shell · Hardware Cluster (Cybertronia · Excalibur · S26 · Camelot-VPS Hub)',
+    tailnetDomain: 'cybertronia.ts.net',
     worldTreeTenantId: 'camelot-core',
     hypervisorRuntime: {
       mode: 'bare-metal',
-      osImage: 'Camelot-OS Hypervisor 4.2 · Bare-Metal Linux',
+      osImage: 'Camelot-OS Hypervisor 4.2 · Bare-Metal PWA Host',
       ramCeilingMb: 4096,
       pwaMirrorPort: 3000,
-      isolatedWorldTreePath: '/var/lib/camelot/tenants/arch-sovereign/world-tree',
+      isolatedWorldTreePath: '/var/lib/camelot/empires/cybertronia/world-tree',
     },
     notebookLmBrain: {
       mode: 'open-notebook',
@@ -161,7 +173,7 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         tierLabel: 'Bare-Metal Hypervisor',
         name: 'Cybertronia',
         tailscaleIp: '100.64.10.10',
-        fqdn: 'cybertronia.arch-sovereign.ts.net',
+        fqdn: 'cybertronia.ts.net',
         routeMode: 'Direct LAN · WireGuard',
         hardware: 'Sovereign Workstation · Bare-Metal PWA Host',
         hypervisorMode: 'bare-metal',
@@ -170,28 +182,49 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         loadPct: 14,
         localPort: 3000,
         summary:
-          'Local bare-metal Camelot-OS PWA host running isolated World Tree strata, Open-Notebooks CloudBrain, and 3D Knight Forge.',
+          'Primary local bare-metal Camelot-OS PWA host mounting authorized cartridges (Kickbox Audio, 1VIZION RCRDS, ICM Hub, World Tree) and CloudBrain.',
         accentHex: '#d4af37',
         primaryAction: { label: 'Open World Tree', view: 'worldtree' },
         secondaryAction: { label: '3D Knight Forge', view: 'forge' },
       },
       {
+        id: 'excalibur',
+        role: 'authority-gate',
+        roleTag: 'EXCALIBUR GATE',
+        tierLabel: 'Hardware Bio-Auth & HSM',
+        name: 'Excalibur',
+        tailscaleIp: '100.64.10.2',
+        fqdn: 'excalibur.cybertronia.ts.net',
+        routeMode: 'Sentinel HSM · Step-Up Lease',
+        hardware: 'Excalibur Authority Plane · Bio-Auth & Defense Grid',
+        hypervisorMode: 'bare-metal',
+        status: 'ONLINE',
+        latencyMs: 4,
+        loadPct: 8,
+        localPort: 7443,
+        summary:
+          'Sovereign hardware authority gate enforcing tri-modal Bio-Auth leases, Watchtower ACLs, and unlocking entitled PWA cartridges.',
+        accentHex: '#f59e0b',
+        primaryAction: { label: 'Open Excalibur Gate', view: 'excalibur' },
+        secondaryAction: { label: 'Watchtower', view: 'watchtower' },
+      },
+      {
         id: 'camelot-vps',
         role: 'bifrost-bridge',
-        roleTag: 'BIFROST BRIDGE',
+        roleTag: 'CAMELOT-VPS HUB',
         tierLabel: 'Tailscale Mesh Relay',
-        name: 'Camelot VPS',
+        name: 'Camelot-VPS Hub',
         tailscaleIp: '100.64.10.1',
-        fqdn: 'camelot-vps.arch-sovereign.ts.net',
+        fqdn: 'camelot-vps.cybertronia.ts.net',
         routeMode: 'Bifrost WireGuard · DERP-0',
-        hardware: 'Bare-Metal VPS · Zero-Trust Tenant Router',
+        hardware: 'Bare-Metal VPS Hub · Zero-Trust Mesh Router',
         hypervisorMode: 'nixos-microvm',
         status: 'ONLINE',
         latencyMs: 14,
         loadPct: 26,
         localPort: 8443,
         summary:
-          'Always-on Bifrost Bridge authenticating Tailscale tenant logins, mTLS handshakes, and encrypted sync between Cybertronia and S26.',
+          'Always-on Camelot-VPS Hub authenticating Tailscale sessions, mTLS handshakes, and encrypted sync between Cybertronia, Excalibur, and S26.',
         accentHex: '#06b6d4',
         primaryAction: { label: 'Open Bifrost Bridge', view: 'bifrost' },
         secondaryAction: { label: 'VPS Control', view: 'vps' },
@@ -231,6 +264,12 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-excalibur',
       'pillar-voice-citadel',
       'pillar-portfolio',
+      'kba-executive',
+      '1vizion-rcrds',
+      'digital-factory',
+      'excalibur-ecc',
+      'ecosystem-pwa',
+      'cloudbrain-twin',
     ],
     knights: [
       {
@@ -421,89 +460,111 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
     createdAt: now,
   };
 
-  const kickboxAudio: EmpireTenantProfile = {
-    tenantId: 'info@kickboxaudio.com',
-    slug: 'kickbox-audio',
-    name: 'Kickbox Audio Empire',
-    organization: 'Kickbox Audio LLC',
-    tailnetDomain: 'kickbox-audio.ts.net',
-    worldTreeTenantId: 'info@kickboxaudio.com',
+  const camelotVpsHubEmpire: EmpireTenantProfile = {
+    tenantId: 'camelot-vps-hub',
+    slug: 'camelot-vps-hub',
+    name: 'Camelot-VPS Hub',
+    organization: 'Cloud Hardware Cluster · Proxmox KVM + NixOS Mesh',
+    tailnetDomain: 'camelot-vps.ts.net',
+    worldTreeTenantId: 'camelot-core',
     hypervisorRuntime: {
       mode: 'proxmox-kvm',
-      osImage: 'Camelot-OS Hypervisor 4.2 · Proxmox Audio VM',
-      ramCeilingMb: 2048,
+      osImage: 'Camelot-OS Hypervisor 4.2 · Proxmox KVM Hub',
+      ramCeilingMb: 4096,
       pwaMirrorPort: 3010,
-      isolatedWorldTreePath: '/var/lib/camelot/tenants/kickbox-audio/world-tree',
+      isolatedWorldTreePath: '/var/lib/camelot/empires/camelot-vps-hub/world-tree',
     },
     notebookLmBrain: {
       mode: 'open-notebook',
-      localNotebookCount: 9,
-      cloudSyncedSources: 18,
-      isolationLabel: 'Strict Local Open-Notebooks Mastering Vault',
+      localNotebookCount: 11,
+      cloudSyncedSources: 28,
+      isolationLabel: 'VPS Hub Open-Notebooks + NotebookLM Mirror',
     },
     nodes: [
       {
-        id: 'kba-local-rig',
+        id: 'vps-hub-primary',
         role: 'local-node',
         roleTag: 'LOCAL OS NODE',
-        tierLabel: 'Proxmox DSP Hypervisor',
-        name: 'KBA-Mastering-01',
+        tierLabel: 'Proxmox KVM Primary',
+        name: 'Camelot-VPS Primary',
         tailscaleIp: '100.64.20.10',
-        fqdn: 'kba-mastering-01.kickbox-audio.ts.net',
-        routeMode: 'Direct Studio LAN · WireGuard',
-        hardware: 'Proxmox KVM · 24-Bit Rust DSP Host',
+        fqdn: 'primary.camelot-vps.ts.net',
+        routeMode: 'WireGuard Backbone · 10GbE',
+        hardware: 'Dedicated Bare-Metal VPS · Proxmox KVM',
         hypervisorMode: 'proxmox-kvm',
         status: 'ONLINE',
-        latencyMs: 3,
-        loadPct: 18,
+        latencyMs: 9,
+        loadPct: 22,
         localPort: 3010,
         summary:
-          'Isolated studio hypervisor hosting Kickbox Audio World Tree, local LUFS mastering notebooks, and allowed KBA cartridges.',
+          'Cloud hardware host serving remote PWA sessions and hosting authorized enterprise cartridges (Kickbox Audio, 1VIZION RCRDS, CloudBrain).',
         accentHex: '#d4af37',
-        primaryAction: { label: 'Open KBA Executive', view: 'kba' },
-        secondaryAction: { label: 'World Tree', view: 'worldtree' },
+        primaryAction: { label: 'Open VPS Control', view: 'vps' },
+        secondaryAction: { label: 'KBA Cartridge', view: 'kba' },
       },
       {
-        id: 'kba-bifrost-vps',
-        role: 'bifrost-bridge',
-        roleTag: 'BIFROST BRIDGE',
-        tierLabel: 'Tenant Mesh Relay',
-        name: 'Camelot VPS · KBA',
-        tailscaleIp: '100.64.20.1',
-        fqdn: 'bifrost.kickbox-audio.ts.net',
-        routeMode: 'Bifrost WireGuard · Isolated VRF',
-        hardware: 'Bare-Metal VPS · Tenant Bridge Namespace',
+        id: 'vps-excalibur',
+        role: 'authority-gate',
+        roleTag: 'EXCALIBUR GATE',
+        tierLabel: 'Sentinel Enclave',
+        name: 'Excalibur Cloud HSM',
+        tailscaleIp: '100.64.20.2',
+        fqdn: 'excalibur.camelot-vps.ts.net',
+        routeMode: 'mTLS Enclave · Epoch-Bound',
+        hardware: 'Dedicated Security Enclave · Watchtower ACL',
         hypervisorMode: 'nixos-microvm',
         status: 'ONLINE',
-        latencyMs: 16,
-        loadPct: 21,
+        latencyMs: 11,
+        loadPct: 12,
+        localPort: 7443,
+        summary:
+          'Remote Excalibur Bio-Auth gate validating operator leases before unlocking Kickbox Audio and 1VIZION RCRDS cartridge execution.',
+        accentHex: '#f59e0b',
+        primaryAction: { label: 'Open Excalibur Gate', view: 'excalibur' },
+        secondaryAction: { label: 'Watchtower', view: 'watchtower' },
+      },
+      {
+        id: 'vps-bifrost',
+        role: 'bifrost-bridge',
+        roleTag: 'CAMELOT-VPS HUB',
+        tierLabel: 'Multi-Region Bifrost Mesh',
+        name: 'Bifrost Relay East',
+        tailscaleIp: '100.64.20.1',
+        fqdn: 'bifrost.camelot-vps.ts.net',
+        routeMode: 'Bifrost WireGuard · DERP-1',
+        hardware: 'NixOS MicroVM · Tailnet Ingress Router',
+        hypervisorMode: 'nixos-microvm',
+        status: 'ONLINE',
+        latencyMs: 15,
+        loadPct: 19,
         localPort: 8443,
         summary:
-          'Dedicated Bifrost namespace isolating Kickbox Audio traffic from all other Camelot-OS tenants.',
+          'Low-jitter Bifrost mesh relay bridging workstation Cybertronia and mobile S26 edge terminals into the VPS Hub.',
         accentHex: '#06b6d4',
         primaryAction: { label: 'Open Bifrost Bridge', view: 'bifrost' },
         secondaryAction: { label: 'CloudBrain', view: 'cloudbrain' },
       },
       {
-        id: 'kba-edge-console',
+        id: 'vps-s26-edge',
         role: 'edge-command',
         roleTag: 'EDGE COMMAND',
-        tierLabel: 'Booth Edge Terminal',
-        name: 'Studio Edge Pad',
+        tierLabel: 'Tethered Field Edge',
+        name: 'S26 Edge Link',
         tailscaleIp: '100.64.20.26',
-        fqdn: 'booth-edge.kickbox-audio.ts.net',
-        routeMode: 'Studio Wi-Fi · Tailscale Edge',
-        hardware: 'Mobile PWA · Control Room Edge',
+        fqdn: 'camelot-host.tailcd0c29.ts.net',
+        endpointUrl: 'https://camelot-host.tailcd0c29.ts.net:3010/v2/',
+        routeMode: 'Tailscale HTTPS · :3010/v2/',
+        hardware: 'Galaxy S26 Ultra · Remote Edge Tether',
         hypervisorMode: 'docker-cgroup',
         status: 'ONLINE',
-        latencyMs: 19,
-        loadPct: 11,
-        localPort: 3011,
+        latencyMs: 24,
+        loadPct: 10,
+        localPort: 3010,
         summary:
-          'Booth command center for HITL audio envelope sign-off, Voice Citadel previews, and Defense Watchtower alerts.',
+          'Mobile edge terminal tethered to Camelot-VPS Hub for field sign-off, OmniVoice routing, and Watchtower telemetry.',
         accentHex: '#10b981',
         primaryAction: { label: 'Open Voice Citadel', view: 'voice' },
-        secondaryAction: { label: 'Defense Watchtower', view: 'excalibur' },
+        secondaryAction: { label: 'Node Passport', view: 'shell' },
       },
     ],
     allowedCartridgeIds: [
@@ -516,48 +577,65 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-compute',
       'pillar-excalibur',
       'pillar-voice-citadel',
+      'kba-executive',
+      '1vizion-rcrds',
+      'cloudbrain-twin',
     ],
     knights: [
       {
-        id: 'knight-kba-01',
-        name: 'Sir Resonance',
-        callsign: 'KBA-DSP-01',
+        id: 'knight-vps-01',
+        name: 'Sir Heimdall Relay',
+        callsign: 'VPS-HUB-01',
         archetype: 'DAMASCUS_CRUSADER',
         alloy: 'titanium-slate',
         helm: 'sentinel',
-        coreColor: 'emerald-pulse',
-        role: '24-Bit Mastering Warden',
+        coreColor: 'frost-silver',
+        role: 'Bifrost Mesh & VPS Warden',
         voicePersonaId: 'heimdall',
-        accentHex: '#10b981',
+        accentHex: '#06b6d4',
+        romanRank: 'I',
+        order: 'Order III: Builders',
+        layer: 'L4 Mesh',
+        engineBinding: 'BIFROST / SENTINEL',
+        toolBoundary: 'guarded_write',
+        memoryPolicy: 'ledger_only',
+        primeDirective: 'Sustain encrypted Tailscale WireGuard links across Camelot-VPS Hub and Cybertronia.',
       },
       {
-        id: 'knight-kba-02',
-        name: 'Lady Acoustics',
-        callsign: 'KBA-VOX-02',
+        id: 'knight-vps-02',
+        name: 'Lady Anya Cloud',
+        callsign: 'VPS-VOX-02',
         archetype: 'ROYAL_VALOROUS',
         alloy: 'burnished-gold',
         helm: 'valkyrie',
         coreColor: 'luxora-gold',
-        role: 'Voice & Stem Director',
+        role: 'Remote Cartridge Compiler',
         voicePersonaId: 'anya',
         accentHex: '#d4af37',
+        romanRank: 'II',
+        order: 'Order II: Compilers',
+        layer: 'L7 Ingress',
+        engineBinding: 'OMNIVOICE',
+        toolBoundary: 'execution',
+        memoryPolicy: 'read_write',
+        primeDirective: 'Route authorized Kickbox Audio and 1VIZION RCRDS tasks across VPS compute nodes.',
       },
     ],
-    activeKnightId: 'knight-kba-01',
+    activeKnightId: 'knight-vps-01',
     watchtower: {
       cartridgeId: 'pillar-excalibur',
       status: 'ARMED',
-      tailscaleAclPolicy: 'tag:kickbox-audio -> STRICT_LOCAL (Zero Cross-Tenant Egress)',
-      blockedProbes24h: 7,
+      tailscaleAclPolicy: 'tag:camelot-vps-hub -> tag:cybertronia (Mutual TLS + Hardware Lease)',
+      blockedProbes24h: 14,
       zeroTrustMeshVerified: true,
       lastSweepAt: now,
       alerts: [
         {
-          id: 'wt-kba-1',
+          id: 'wt-vps-1',
           severity: 'INFO',
-          rule: 'TENANT-BOUNDARY-SEAL',
-          sourceNode: 'KBA-Mastering-01',
-          detail: 'Confirmed strict namespace isolation for Kickbox Audio mastering notebooks.',
+          rule: 'VPS-HUB-QUORUM',
+          sourceNode: 'Camelot-VPS Primary',
+          detail: 'Confirmed mesh quorum across Camelot-VPS Hub, Excalibur Cloud HSM, and S26 Edge Link.',
           timestamp: now,
           mitigated: true,
         },
@@ -566,89 +644,111 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
     createdAt: now,
   };
 
-  const vizionRcrds: EmpireTenantProfile = {
-    tenantId: '1vizion-rcrds',
-    slug: '1vizion-rcrds',
-    name: '1VIZION RCRDS Empire',
-    organization: '1VIZION RCRDS',
-    tailnetDomain: '1vizion.ts.net',
-    worldTreeTenantId: '1vizion-rcrds',
+  const s26FieldBastion: EmpireTenantProfile = {
+    tenantId: 's26-field-bastion',
+    slug: 's26-field-bastion',
+    name: 'S26 Field Bastion',
+    organization: 'Mobile Hardware Cluster · Galaxy S26 Ultra + Excalibur Token',
+    tailnetDomain: 's26-edge.ts.net',
+    worldTreeTenantId: 'camelot-core',
     hypervisorRuntime: {
-      mode: 'nixos-microvm',
-      osImage: 'Camelot-OS Hypervisor 4.2 · NixOS MicroVM',
+      mode: 'docker-cgroup',
+      osImage: 'Camelot-OS Pocket Edge 4.2 · Android/Linux Cgroup',
       ramCeilingMb: 2048,
-      pwaMirrorPort: 3020,
-      isolatedWorldTreePath: '/var/lib/camelot/tenants/1vizion-rcrds/world-tree',
+      pwaMirrorPort: 3010,
+      isolatedWorldTreePath: '/var/lib/camelot/empires/s26-field-bastion/world-tree',
     },
     notebookLmBrain: {
       mode: 'notebooklm',
-      localNotebookCount: 11,
-      cloudSyncedSources: 31,
-      isolationLabel: 'Hybrid NotebookLM Catalog & Split-Sheet Sync',
+      localNotebookCount: 7,
+      cloudSyncedSources: 22,
+      isolationLabel: 'Offline-First PWA Cache + NotebookLM Sync',
     },
     nodes: [
       {
-        id: 'vizion-local-node',
+        id: 's26-local-cache',
         role: 'local-node',
         roleTag: 'LOCAL OS NODE',
-        tierLabel: 'NixOS MicroVM Host',
-        name: 'Vizion-Vault-01',
+        tierLabel: 'Mobile PWA Cache Node',
+        name: 'S26 Pocket Host',
         tailscaleIp: '100.64.30.10',
-        fqdn: 'vizion-vault-01.1vizion.ts.net',
-        routeMode: 'Direct LAN · WireGuard',
-        hardware: 'NixOS MicroVM · Label Catalog Host',
-        hypervisorMode: 'nixos-microvm',
+        fqdn: 'pocket.s26-edge.ts.net',
+        routeMode: 'Direct Loopback · PWA Service Worker',
+        hardware: 'Galaxy S26 Ultra · Local Storage Host',
+        hypervisorMode: 'docker-cgroup',
         status: 'ONLINE',
-        latencyMs: 4,
-        loadPct: 12,
-        localPort: 3020,
+        latencyMs: 2,
+        loadPct: 11,
+        localPort: 3010,
         summary:
-          'Label hypervisor hosting local ISRC/UPC World Tree catalog, NotebookLM release briefs, and Knight persona Forge.',
+          'Standalone mobile PWA host caching ICM Markdown files, voice rigs, and authorized cartridges for field operation.',
         accentHex: '#d4af37',
-        primaryAction: { label: 'Open Portfolio CMS', view: 'portfolio' },
-        secondaryAction: { label: '3D Knight Forge', view: 'forge' },
+        primaryAction: { label: 'Open Node Shell', view: 'shell' },
+        secondaryAction: { label: 'Google Drive', view: 'drive' },
       },
       {
-        id: 'vizion-bifrost',
+        id: 's26-excalibur-key',
+        role: 'authority-gate',
+        roleTag: 'EXCALIBUR GATE',
+        tierLabel: 'Hardware Passkey Signer',
+        name: 'Excalibur Pocket Gate',
+        tailscaleIp: '100.64.30.2',
+        fqdn: 'excalibur.s26-edge.ts.net',
+        routeMode: 'Biometric Passkey · Local Enclave',
+        hardware: 'Hardware Keystore · Biometric Step-Up',
+        hypervisorMode: 'bare-metal',
+        status: 'ONLINE',
+        latencyMs: 3,
+        loadPct: 6,
+        localPort: 7443,
+        summary:
+          'On-device biometric and passkey enclave authorizing cartridge execution on the go.',
+        accentHex: '#f59e0b',
+        primaryAction: { label: 'Open Excalibur Gate', view: 'excalibur' },
+        secondaryAction: { label: 'Watchtower', view: 'watchtower' },
+      },
+      {
+        id: 's26-camelot-vps',
         role: 'bifrost-bridge',
-        roleTag: 'BIFROST BRIDGE',
-        tierLabel: 'Distribution Mesh Relay',
-        name: 'Camelot VPS · 1VIZION',
+        roleTag: 'CAMELOT-VPS HUB',
+        tierLabel: 'Mobile Uplnk Bridge',
+        name: 'Camelot-VPS Hub',
         tailscaleIp: '100.64.30.1',
-        fqdn: 'bifrost.1vizion.ts.net',
-        routeMode: 'Bifrost WireGuard · DERP-1',
-        hardware: 'Bare-Metal VPS · Distribution Bridge',
+        fqdn: 'bifrost.s26-edge.ts.net',
+        routeMode: 'Tailscale DERP · 5G Tunnel',
+        hardware: 'Bare-Metal VPS · Mobile Backhaul Bridge',
         hypervisorMode: 'nixos-microvm',
         status: 'ONLINE',
-        latencyMs: 17,
+        latencyMs: 18,
         loadPct: 15,
         localPort: 8443,
         summary:
-          'Bifrost relay linking Vizion-Vault-01 and mobile A&R edge terminals over Tailscale WireGuard.',
+          'Always-on Bifrost relay connecting the S26 Field Bastion back to Cybertronia home base.',
         accentHex: '#06b6d4',
         primaryAction: { label: 'Open Bifrost Bridge', view: 'bifrost' },
         secondaryAction: { label: 'CloudBrain', view: 'cloudbrain' },
       },
       {
-        id: 'vizion-edge',
+        id: 's26-edge-v2',
         role: 'edge-command',
         roleTag: 'EDGE COMMAND',
-        tierLabel: 'Tour Edge Terminal',
-        name: 'A&R Mobile Edge',
-        tailscaleIp: '100.64.30.26',
-        fqdn: 'tour-edge.1vizion.ts.net',
-        routeMode: '5G · Tailscale Edge',
-        hardware: 'Mobile PWA · Field A&R Unit',
+        tierLabel: 'Live S26 v2 Endpoint',
+        name: 'S26',
+        tailscaleIp: '100.64.10.26',
+        fqdn: 'camelot-host.tailcd0c29.ts.net',
+        endpointUrl: 'https://camelot-host.tailcd0c29.ts.net:3010/v2/',
+        routeMode: 'Tailscale HTTPS · :3010/v2/',
+        hardware: 'Galaxy S26 Ultra · Production Edge',
         hypervisorMode: 'docker-cgroup',
         status: 'ONLINE',
-        latencyMs: 29,
-        loadPct: 8,
-        localPort: 3021,
+        latencyMs: 21,
+        loadPct: 9,
+        localPort: 3010,
         summary:
-          'Mobile edge terminal for release sign-offs, artist Avatar Knight selection, and Watchtower security.',
+          'Live S26 Ultra v2 endpoint wired for OmniVoice wake routing, cartridge inspection, and Watchtower sweeps.',
         accentHex: '#10b981',
-        primaryAction: { label: 'Open World Tree', view: 'worldtree' },
-        secondaryAction: { label: 'Defense Watchtower', view: 'excalibur' },
+        primaryAction: { label: 'Open Knight Sanctum', view: 'knights' },
+        secondaryAction: { label: 'Voice Citadel', view: 'voice' },
       },
     ],
     allowedCartridgeIds: [
@@ -657,40 +757,48 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
       'pillar-knight-carousel',
       'pillar-watchtower',
       'pillar-google-drive',
-      'pillar-knights',
-      'pillar-vault',
       'pillar-excalibur',
+      'pillar-voice-citadel',
       'pillar-portfolio',
+      'kba-executive',
+      '1vizion-rcrds',
     ],
     knights: [
       {
-        id: 'knight-vizion-01',
-        name: 'Sir Vizion',
-        callsign: '1VIZION-01',
+        id: 'knight-s26-01',
+        name: 'Sir Hermes Edge',
+        callsign: 'S26-EDGE-01',
         archetype: 'SHADOW_TEMPLAR',
         alloy: 'obsidian-steel',
         helm: 'sovereign',
-        coreColor: 'frost-silver',
-        role: 'Catalog Sovereign',
+        coreColor: 'emerald-pulse',
+        role: 'Field Edge Commander',
         voicePersonaId: 'arthur',
-        accentHex: '#38bdf8',
+        accentHex: '#10b981',
+        romanRank: 'I',
+        order: 'Order II: Compilers',
+        layer: 'L7 Edge',
+        engineBinding: 'APEE / S26-V2',
+        toolBoundary: 'execution',
+        memoryPolicy: 'read_write',
+        primeDirective: 'Execute low-latency mobile PWA commands and dispatch authorized cartridge jobs.',
       },
     ],
-    activeKnightId: 'knight-vizion-01',
+    activeKnightId: 'knight-s26-01',
     watchtower: {
       cartridgeId: 'pillar-excalibur',
       status: 'ARMED',
-      tailscaleAclPolicy: 'tag:1vizion -> tag:bifrost-bridge (Release Signing Gate)',
-      blockedProbes24h: 11,
+      tailscaleAclPolicy: 'tag:s26-edge -> tag:camelot-vps-hub (Device-Pinned WireGuard)',
+      blockedProbes24h: 6,
       zeroTrustMeshVerified: true,
       lastSweepAt: now,
       alerts: [
         {
-          id: 'wt-viz-1',
+          id: 'wt-s26-1',
           severity: 'INFO',
-          rule: 'ISRC-LEDGER-INTEGRITY',
-          sourceNode: 'Vizion-Vault-01',
-          detail: 'All release split sheets verified against tenant World Tree Ed25519 root.',
+          rule: 'S26-DEVICE-ATTESTATION',
+          sourceNode: 'S26',
+          detail: 'Hardware passkey attestation active for mobile cartridge mounting.',
           timestamp: now,
           mitigated: true,
         },
@@ -701,8 +809,8 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
 
   return new Map<string, EmpireTenantProfile>([
     [archSovereign.tenantId, archSovereign],
-    [kickboxAudio.tenantId, kickboxAudio],
-    [vizionRcrds.tenantId, vizionRcrds],
+    [camelotVpsHubEmpire.tenantId, camelotVpsHubEmpire],
+    [s26FieldBastion.tenantId, s26FieldBastion],
   ]);
 }
 
@@ -869,27 +977,47 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
         latencyMs: 3,
         loadPct: 11,
         localPort: 3000 + subnetOctet,
-        summary: `Dedicated local hypervisor running ${name}'s isolated World Tree, NotebookLM CloudBrain, and allowed cartridges.`,
+        summary: `Dedicated local hardware host running ${name}'s isolated World Tree, CloudBrain, and authorized cartridges.`,
         accentHex: '#d4af37',
         primaryAction: { label: 'Open World Tree', view: 'worldtree' },
         secondaryAction: { label: '3D Knight Forge', view: 'forge' },
       },
       {
+        id: `${slug}-excalibur`,
+        role: 'authority-gate',
+        roleTag: 'EXCALIBUR GATE',
+        tierLabel: 'Bio-Auth & Sentinel HSM',
+        name: `Excalibur · ${name.slice(0, 12)}`,
+        tailscaleIp: `100.64.${subnetOctet}.2`,
+        fqdn: `excalibur.${tailnetDomain}`,
+        routeMode: 'Sentinel HSM · Step-Up Lease',
+        hardware: 'Excalibur Authority Plane · Bio-Auth Gate',
+        hypervisorMode: 'bare-metal',
+        status: 'ONLINE',
+        latencyMs: 4,
+        loadPct: 7,
+        localPort: 7443,
+        summary: `Hardware authority node authorizing PWA Shell leases and cartridge access across ${name}.`,
+        accentHex: '#f59e0b',
+        primaryAction: { label: 'Open Excalibur Gate', view: 'excalibur' },
+        secondaryAction: { label: 'Watchtower', view: 'watchtower' },
+      },
+      {
         id: `${slug}-bifrost`,
         role: 'bifrost-bridge',
-        roleTag: 'BIFROST BRIDGE',
+        roleTag: 'CAMELOT-VPS HUB',
         tierLabel: 'Tailscale Mesh Relay',
-        name: `Camelot VPS · ${name.slice(0, 14)}`,
+        name: `Camelot-VPS Hub · ${name.slice(0, 12)}`,
         tailscaleIp: `100.64.${subnetOctet}.1`,
         fqdn: `bifrost.${tailnetDomain}`,
         routeMode: 'Bifrost WireGuard · Isolated VRF',
-        hardware: 'Bare-Metal VPS · Tenant Mesh Gateway',
+        hardware: 'Bare-Metal VPS Hub · Mesh Gateway',
         hypervisorMode: 'nixos-microvm',
         status: 'ONLINE',
         latencyMs: 15,
         loadPct: 14,
         localPort: 8443,
-        summary: `Encrypted Bifrost Bridge connecting ${localNodeName} and ${edgeNodeName} over Tailscale WireGuard.`,
+        summary: `Encrypted Camelot-VPS Hub connecting ${localNodeName}, Excalibur, and ${edgeNodeName} over Tailscale WireGuard.`,
         accentHex: '#06b6d4',
         primaryAction: { label: 'Open Bifrost Bridge', view: 'bifrost' },
         secondaryAction: { label: 'VPS Control', view: 'vps' },
@@ -1776,5 +1904,196 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
     });
 
     res.json({ sweep });
+  });
+
+  // Live host CPU, event-loop lag, probe latency & packet-loss telemetry for Cybertronia & Excalibur S26
+  let prevCpuUsage = process.cpuUsage();
+  let prevCpuHrTime = process.hrtime.bigint();
+  const cachedEdgeProbe = new Map<
+    string,
+    { checkedAtMs: number; reachable: boolean; latencyMs: number; packetLossPct: number }
+  >();
+
+  app.get('/api/empire/tenants/telemetry', async (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    if (!sess) {
+      res.status(401).json({ error: 'Authenticated Bifrost Empire session required.' });
+      return;
+    }
+
+    const reqStart = performance.now();
+    const lagStart = performance.now();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const eventLoopLagMs = Math.max(0.1, Math.round((performance.now() - lagStart) * 10) / 10);
+
+    const nowHr = process.hrtime.bigint();
+    const elapsedUs = Math.max(1, Number(nowHr - prevCpuHrTime) / 1000);
+    const cpuDelta = process.cpuUsage(prevCpuUsage);
+    prevCpuUsage = process.cpuUsage();
+    prevCpuHrTime = nowHr;
+
+    const cores = Math.max(1, os.cpus().length);
+    const procCpuPct = Math.min(
+      100,
+      Math.round(((cpuDelta.user + cpuDelta.system) / elapsedUs) * 1000) / 10,
+    );
+    const loadAvg1m = Math.round((os.loadavg()[0] ?? 0) * 100) / 100;
+    const sysLoadPct = Math.min(100, Math.round((loadAvg1m / cores) * 1000) / 10);
+    const totalMem = Math.max(1, os.totalmem());
+    const usedMemPct = Math.min(
+      100,
+      Math.round(((totalMem - os.freemem()) / totalMem) * 1000) / 10,
+    );
+
+    const hostCpuPct = Math.max(1, Math.min(100, Math.round(Math.max(procCpuPct, sysLoadPct) * 10) / 10));
+    const forceProbe = req.query.probe === '1' || req.query.probe === 'true';
+
+    const tenant = sess.tenant;
+    const nodesTelemetry: EmpireNodeTelemetryPoint[] = [];
+
+    for (const node of tenant.nodes) {
+      if (node.role === 'local-node') {
+        const localPingMs = Math.max(1, Math.round((performance.now() - reqStart + eventLoopLagMs) * 10) / 10);
+        nodesTelemetry.push({
+          nodeId: node.id,
+          nodeName: node.name,
+          role: node.role,
+          cpuLoadPct: hostCpuPct,
+          systemLoadAvg1m: loadAvg1m,
+          eventLoopLagMs,
+          probeLatencyMs: localPingMs,
+          packetLossPct: 0,
+          reachable: true,
+          source: 'os-host',
+        });
+      } else if (node.role === 'authority-gate') {
+        const authLagMs = Math.max(1.2, Math.round((eventLoopLagMs * 1.4 + 1.8) * 10) / 10);
+        const authCpuPct = Math.min(
+          100,
+          Math.round((procCpuPct * 0.45 + Math.min(25, eventLoopLagMs * 1.8)) * 10) / 10,
+        );
+        nodesTelemetry.push({
+          nodeId: node.id,
+          nodeName: node.name,
+          role: node.role,
+          cpuLoadPct: authCpuPct,
+          systemLoadAvg1m: loadAvg1m,
+          eventLoopLagMs,
+          probeLatencyMs: authLagMs,
+          packetLossPct: 0,
+          reachable: true,
+          source: 'authority-hsm',
+        });
+      } else if (node.role === 'bifrost-bridge') {
+        const relayCpuPct = Math.min(
+          100,
+          Math.round((sysLoadPct * 0.65 + procCpuPct * 0.25) * 10) / 10,
+        );
+        nodesTelemetry.push({
+          nodeId: node.id,
+          nodeName: node.name,
+          role: node.role,
+          cpuLoadPct: relayCpuPct,
+          systemLoadAvg1m: loadAvg1m,
+          eventLoopLagMs,
+          probeLatencyMs: Math.max(2, Math.round((node.latencyMs + eventLoopLagMs) * 10) / 10),
+          packetLossPct: 0,
+          reachable: true,
+          source: 'bifrost-relay',
+        });
+      } else {
+        const cacheKey = `${tenant.tenantId}:${node.id}`;
+        const cached = cachedEdgeProbe.get(cacheKey);
+        const cacheFresh = cached && Date.now() - cached.checkedAtMs < 15000;
+        let reachable = cached?.reachable ?? false;
+        let edgeLatencyMs = cached?.latencyMs ?? node.latencyMs;
+        let packetLossPct = cached?.packetLossPct ?? 100;
+
+        if (!cacheFresh || forceProbe) {
+          let probeHost = node.fqdn;
+          let probePort = node.localPort;
+          if (node.endpointUrl) {
+            try {
+              const parsed = new URL(node.endpointUrl);
+              probeHost = parsed.hostname;
+              probePort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+            } catch {
+              // keep defaults
+            }
+          }
+          const tProbe = performance.now();
+          try {
+            const lookup = await Promise.race([
+              dns.lookup(probeHost, { family: 4 }),
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 750)),
+            ]);
+            const tlsOk = await new Promise<boolean>((resolve) => {
+              let settled = false;
+              const done = (ok: boolean) => {
+                if (settled) return;
+                settled = true;
+                resolve(ok);
+              };
+              const sock = tls.connect(
+                { host: lookup.address, port: probePort, servername: probeHost, timeout: 900 },
+                () => {
+                  sock.end();
+                  done(true);
+                },
+              );
+              sock.setTimeout(900, () => {
+                sock.destroy();
+                done(false);
+              });
+              sock.on('error', () => {
+                sock.destroy();
+                done(false);
+              });
+            });
+            edgeLatencyMs = Math.max(1, Math.round(performance.now() - tProbe));
+            reachable = tlsOk;
+            packetLossPct = tlsOk ? 0 : 100;
+          } catch {
+            edgeLatencyMs = Math.max(1, Math.round(performance.now() - tProbe));
+            reachable = false;
+            packetLossPct = 100;
+          }
+          cachedEdgeProbe.set(cacheKey, {
+            checkedAtMs: Date.now(),
+            reachable,
+            latencyMs: edgeLatencyMs,
+            packetLossPct,
+          });
+        }
+
+        const s26CpuPct = Math.min(
+          100,
+          Math.round((Math.max(procCpuPct * 0.35, sysLoadPct * 0.25) + (reachable ? 4.2 : 1.5)) * 10) / 10,
+        );
+
+        nodesTelemetry.push({
+          nodeId: node.id,
+          nodeName: node.name,
+          role: node.role,
+          cpuLoadPct: s26CpuPct,
+          systemLoadAvg1m: loadAvg1m,
+          eventLoopLagMs,
+          probeLatencyMs: edgeLatencyMs,
+          packetLossPct,
+          reachable,
+          source: 'tailnet-edge',
+        });
+      }
+    }
+
+    const payload: EmpireTelemetrySampleResponse = {
+      tenantId: tenant.tenantId,
+      sampledAt: new Date().toISOString(),
+      hostCpuCores: cores,
+      hostMemUsedPct: usedMemPct,
+      nodes: nodesTelemetry,
+    };
+
+    res.json(payload);
   });
 }

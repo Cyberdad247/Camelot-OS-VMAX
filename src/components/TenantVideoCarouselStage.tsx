@@ -9,7 +9,9 @@ import {
   GitBranch,
   Monitor,
   Plus,
+  Server,
   Shield,
+  ShieldCheck,
   Smartphone,
   Upload,
   X,
@@ -201,7 +203,7 @@ export function TenantVideoCarouselStage({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Forge Empire
+            Forge Hardware Empire
           </button>
         </div>
       </header>
@@ -211,13 +213,13 @@ export function TenantVideoCarouselStage({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1.5">
             <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-[#d4af37]">
-              Bifrost Bridge · Multi-Tenant Sovereign Directory
+              PWA Shell Authorized · Hardware Node Empires
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-wide">
-              Select Empirical Local Empire
+              Select Hardware Empire Cluster
             </h1>
             <p className="text-sm text-neutral-400 max-w-2xl">
-              Choose your Tailscale tenant realm to mount its hypervisor Local OS Node, Bifrost Bridge, and Edge Command Center.
+              Empires are physical &amp; Tailscale hardware clusters (Cybertronia, Excalibur, S26, Camelot-VPS Hub). Mount an Empire to access your authorized PWA Cartridges including Kickbox Audio and 1VIZION RCRDS.
             </p>
           </div>
 
@@ -396,27 +398,36 @@ export function TenantVideoCarouselStage({
                       </div>
                     )}
 
-                    {/* Tenant Metadata & Node Triad Breakdown */}
+                    {/* Hardware Cluster Nodes Breakdown */}
                     <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                       <div className="space-y-3">
-                        <div className="text-xs text-neutral-400">
-                          {tenant.organization} · {tenant.hypervisorMode}
+                        <div className="text-xs text-neutral-400 truncate">
+                          {tenant.organization}
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-[11px]">
+                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10 text-[11px]">
                           <div className="space-y-0.5 min-w-0">
                             <div className="flex items-center gap-1 text-[#d4af37] font-mono text-[9px] uppercase">
                               <Monitor className="w-3 h-3 shrink-0" />
-                              Local
+                              Local OS
                             </div>
                             <div className="text-neutral-200 font-medium truncate">
                               {tenant.localNodeName}
                             </div>
                           </div>
                           <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-1 text-amber-400 font-mono text-[9px] uppercase">
+                              <ShieldCheck className="w-3 h-3 shrink-0" />
+                              Authority
+                            </div>
+                            <div className="text-neutral-200 font-medium truncate">
+                              {tenant.authorityNodeName ?? 'Excalibur'}
+                            </div>
+                          </div>
+                          <div className="space-y-0.5 min-w-0">
                             <div className="flex items-center gap-1 text-cyan-400 font-mono text-[9px] uppercase">
-                              <GitBranch className="w-3 h-3 shrink-0" />
-                              Bridge
+                              <Server className="w-3 h-3 shrink-0" />
+                              VPS Hub
                             </div>
                             <div className="text-neutral-200 font-medium truncate">
                               {tenant.bridgeNodeName}
@@ -439,7 +450,7 @@ export function TenantVideoCarouselStage({
                           <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           <span>{tenant.watchtowerStatus}</span>
                           <span aria-hidden="true">·</span>
-                          <span>{tenant.allowedCartridgeCount} slots</span>
+                          <span>{tenant.allowedCartridgeCount} cartridges</span>
                         </div>
 
                         <button
@@ -455,7 +466,7 @@ export function TenantVideoCarouselStage({
                               : 'bg-[#121a26] hover:bg-[#1a2536] text-white border border-white/15'
                           }`}
                         >
-                          {isBusy ? 'Connecting...' : 'Enter Empire'}
+                          {isBusy ? 'Mounting...' : 'Mount Empire'}
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -469,9 +480,9 @@ export function TenantVideoCarouselStage({
       </main>
 
       <footer className="relative z-20 px-6 sm:px-10 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-500">
-        <span>Select a Tenant Empire to enter the Tailscale Triad and transition into the Avatar Knight Sanctum</span>
+        <span>Authorized PWA Cartridges (Kickbox Audio · 1VIZION RCRDS · Google Drive · Knight Sanctum) mount automatically inside your Hardware Empire</span>
         <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
-          {directory.length} Registered Empires
+          {directory.length} Hardware Empires
         </span>
       </footer>
     </div>
