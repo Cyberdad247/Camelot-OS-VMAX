@@ -43,6 +43,7 @@ import {
 } from '../assets/camelotMediaAssets.ts';
 import { KnightSanctum3DBackground } from './three/KnightSanctum3DBackground.tsx';
 import { useGyroscopeTilt } from '../hooks/useGyroscopeTilt.ts';
+import { useAssimilationHud } from '../context/AssimilationHudContext.tsx';
 
 interface AvatarKnightCarouselCartridgeViewProps {
   empireSession: EmpireTenantSession;
@@ -136,6 +137,7 @@ export function AvatarKnightCarouselCartridgeView({
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+  const { dispatchAssimilation } = useAssimilationHud();
 
   // Voice Configuration state (synced to activeKnight)
   const [voiceDraft, setVoiceDraft] = useState<KnightOmniVoiceConfig>(() =>
@@ -254,6 +256,12 @@ export function AvatarKnightCarouselCartridgeView({
       const data = await res.json();
       if (res.ok && data.tenant) {
         onTenantUpdated(data.tenant as EmpireTenantProfile);
+        const chosen = (data.tenant as EmpireTenantProfile).knights.find((k) => k.id === knightId);
+        dispatchAssimilation({
+          kind: 'sanctum',
+          label: `Armed ${chosen?.name ?? 'Knight'}`,
+          xpBase: 20,
+        });
       }
     } finally {
       setBusy(false);
@@ -292,6 +300,11 @@ export function AvatarKnightCarouselCartridgeView({
   ) => {
     const cfg = configOverride ?? (targetKnight.id === activeKnight.id ? voiceDraft : getDefaultVoiceConfig(targetKnight));
     const text = cfg.signatureQuote.trim() || `${targetKnight.name} standing ready.`;
+    dispatchAssimilation({
+      kind: 'sanctum',
+      label: `OmniVoice · ${targetKnight.name}`,
+      xpBase: 30,
+    });
     stopSpeech();
 
     if (cfg.preferredEngine === 'hitl_premium') {
@@ -509,6 +522,12 @@ export function AvatarKnightCarouselCartridgeView({
         setNotice({
           tone: 'ok',
           text: `Forged ${data.knight.name} (${data.knight.callsign}) into ${tenant.name}.`,
+        });
+        dispatchAssimilation({
+          kind: 'sanctum',
+          label: `Forged ${data.knight.name}`,
+          xpBase: 60,
+          shieldDelta: 5,
         });
       }
     } finally {
@@ -913,6 +932,11 @@ export function AvatarKnightCarouselCartridgeView({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  dispatchAssimilation({
+                                    kind: 'sanctum',
+                                    label: `Inspected ${knight.name}`,
+                                    xpBase: 15,
+                                  });
                                   setFlippedIds((prev) => ({
                                     ...prev,
                                     [knight.id]: !prev[knight.id],

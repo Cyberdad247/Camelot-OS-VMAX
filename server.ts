@@ -14,6 +14,7 @@ import {
 import { registerWorldTreeBrainRoutes } from './src/server/worldTreeBrainRoutes.ts';
 import { registerVoiceCitadelRoutes } from './src/server/voiceCitadelRoutes.ts';
 import { registerEmpireTenantRoutes } from './src/server/empireTenantRoutes.ts';
+import { registerAgentVideoRoutes } from './src/server/agentVideoRoutes.ts';
 import {
   ALL_WORKSPACE_SECTIONS,
   CANONICAL_DOCS,
@@ -9128,6 +9129,14 @@ Rules:
 
   // --- GEMINI FULL-STACK SUITE ROUTES (CHAT, GROUNDING, LAYERS, VIDEO, MUSIC, GENIE 4, DECISIONS, EMBEDDINGS, DEEP RESEARCH, DOCS, TRANSCRIBE) ---
   registerGeminiSuiteRoutes(app, (input) =>
+    appendReceipt({
+      ...input,
+      payload: input.payload ?? {},
+    }),
+  );
+
+  // --- AGENT VIDEO TOOLKIT (REMOTION-STYLE STORYBOARD, BRAND & VOICEOVER PIPELINE) ---
+  registerAgentVideoRoutes(app, (input) =>
     appendReceipt({
       ...input,
       payload: input.payload ?? {},

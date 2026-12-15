@@ -22,7 +22,12 @@ import type {
   KnightOmniVoiceConfig,
   KnightOrderName,
   KnightVisualStyle,
+  LibertyRuntimeSnapshot,
   OmniVoiceEngineChoice,
+  TenantCmsChannel,
+  TenantCmsChannelSlug,
+  TenantCmsCustomField,
+  TenantCmsTemplateMode,
   VoicePersonaId,
   WatchtowerAlert,
 } from '../shared/types.ts';
@@ -60,6 +65,7 @@ const ALLOWED_PILLAR_CARTRIDGES = new Set<CartridgeId>([
   'excalibur-ecc',
   'ecosystem-pwa',
   'cloudbrain-twin',
+  'agent-video-toolkit',
 ]);
 
 const ALLOWED_HYPERVISOR_MODES = new Set<EmpireHypervisorMode>([
@@ -139,6 +145,7 @@ function buildDirectoryItem(tenant: EmpireTenantProfile): EmpireTenantDirectoryI
     hypervisorMode: tenant.hypervisorRuntime.mode,
     allowedCartridgeCount: tenant.allowedCartridgeIds.length,
     watchtowerStatus: tenant.watchtower.status,
+    cmsChannel: tenant.cmsChannel,
   };
 }
 
@@ -457,6 +464,19 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         },
       ],
     },
+    cmsChannel: {
+      channelSlug: 'bare-metal-sovereign',
+      channelTitle: 'Bare-Metal Sovereign',
+      templateMode: 'cinematic-reel',
+      publishStatus: 'FEATURED',
+      heroTagline: 'Primary bare-metal PWA Shell host uniting Cybertronia, Excalibur, S26, and Camelot-VPS Hub.',
+      customFields: [
+        { key: 'region', label: 'Primary Cluster', value: 'US-West Bare-Metal' },
+        { key: 'sla', label: 'Mesh Uplink', value: 'WireGuard 2ms LAN' },
+        { key: 'cartridges', label: 'Featured Stack', value: 'Kickbox Audio · 1VIZION RCRDS' },
+      ],
+      updatedAt: now,
+    },
     createdAt: now,
   };
 
@@ -641,6 +661,19 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
         },
       ],
     },
+    cmsChannel: {
+      channelSlug: 'cloud-relay',
+      channelTitle: 'Cloud Relay Mesh',
+      templateMode: 'telemetry-split',
+      publishStatus: 'OPEN',
+      heroTagline: 'Always-on Tailscale DERP and Mutual-TLS hub anchoring cross-hardware Bifrost links.',
+      customFields: [
+        { key: 'region', label: 'Cluster Fabric', value: 'Proxmox KVM + NixOS' },
+        { key: 'sla', label: 'Failover Quorum', value: '99.98% Multi-Peer' },
+        { key: 'cartridges', label: 'Featured Stack', value: 'CloudBrain · Excalibur HSM' },
+      ],
+      updatedAt: now,
+    },
     createdAt: now,
   };
 
@@ -803,6 +836,19 @@ function createInitialTenants(): Map<string, EmpireTenantProfile> {
           mitigated: true,
         },
       ],
+    },
+    cmsChannel: {
+      channelSlug: 'edge-field',
+      channelTitle: 'Edge Field Ops',
+      templateMode: 'compact-matrix',
+      publishStatus: 'OPEN',
+      heroTagline: 'Mobile Galaxy S26 Ultra pocket bastion wired over Tailscale HTTPS :3010/v2/.',
+      customFields: [
+        { key: 'region', label: 'Field Endpoint', value: 'camelot-host.tailcd0c29.ts.net:3010' },
+        { key: 'sla', label: 'Auth Enclave', value: 'Biometric Passkey · Local' },
+        { key: 'cartridges', label: 'Featured Stack', value: 'OmniVoice · Watchtower' },
+      ],
+      updatedAt: now,
     },
     createdAt: now,
   };
@@ -1099,6 +1145,29 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
             mitigated: true,
           },
         ],
+      },
+      cmsChannel: {
+        channelSlug:
+          hypervisorMode === 'bare-metal'
+            ? 'bare-metal-sovereign'
+            : hypervisorMode === 'docker-cgroup'
+              ? 'edge-field'
+              : 'cloud-relay',
+        channelTitle:
+          hypervisorMode === 'bare-metal'
+            ? 'Bare-Metal Sovereign'
+            : hypervisorMode === 'docker-cgroup'
+              ? 'Edge Field Ops'
+              : 'Cloud Relay Mesh',
+        templateMode: 'cinematic-reel',
+        publishStatus: 'OPEN',
+        heroTagline: `${name} isolated hardware cluster mounted inside the Camelot-OS PWA Shell.`,
+        customFields: [
+          { key: 'region', label: 'Cluster Mode', value: hypervisorMode.toUpperCase() },
+          { key: 'sla', label: 'Subnet Allocation', value: `100.64.${subnetOctet}.0/24` },
+          { key: 'cartridges', label: 'Mounted Stack', value: `${allowedSet.size} Cartridges` },
+        ],
+        updatedAt: now,
       },
       createdAt: now,
     };
@@ -2095,5 +2164,168 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
     };
 
     res.json(payload);
+  });
+
+  // ExpressionEngine CMS Channel & Custom Fields update for a Hardware Empire Carousel card
+  const ALLOWED_CMS_SLUGS = new Set<TenantCmsChannelSlug>([
+    'bare-metal-sovereign',
+    'cloud-relay',
+    'edge-field',
+  ]);
+  const ALLOWED_CMS_TEMPLATES = new Set<TenantCmsTemplateMode>([
+    'cinematic-reel',
+    'telemetry-split',
+    'compact-matrix',
+  ]);
+  const CHANNEL_TITLES: Record<TenantCmsChannelSlug, string> = {
+    'bare-metal-sovereign': 'Bare-Metal Sovereign',
+    'cloud-relay': 'Cloud Relay Mesh',
+    'edge-field': 'Edge Field Ops',
+  };
+
+  app.patch('/api/empire/tenants/:tenantId/channel', (req: Request, res: Response) => {
+    const requiredSecret = process.env.EMPIRE_GATE_SECRET?.trim();
+    const sess = extractBearerSession(req);
+    const gateSecret = typeof req.body?.gateSecret === 'string' ? req.body.gateSecret.trim() : '';
+    if (requiredSecret && !sess && !timingSafeTextEqual(gateSecret, requiredSecret)) {
+      res.status(401).json({ error: 'Valid operator gate secret or active session required.' });
+      return;
+    }
+
+    const tenantId = sanitizeText(req.params.tenantId, '', 64);
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: `Hardware Empire "${tenantId}" not found.` });
+      return;
+    }
+
+    const existing: TenantCmsChannel = tenant.cmsChannel ?? {
+      channelSlug: 'bare-metal-sovereign',
+      channelTitle: 'Bare-Metal Sovereign',
+      templateMode: 'cinematic-reel',
+      publishStatus: 'OPEN',
+      heroTagline: tenant.organization,
+      customFields: [],
+      updatedAt: new Date().toISOString(),
+    };
+
+    const rawSlug = req.body?.channelSlug as TenantCmsChannelSlug;
+    const channelSlug = ALLOWED_CMS_SLUGS.has(rawSlug) ? rawSlug : existing.channelSlug;
+
+    const rawTemplate = req.body?.templateMode as TenantCmsTemplateMode;
+    const templateMode = ALLOWED_CMS_TEMPLATES.has(rawTemplate)
+      ? rawTemplate
+      : existing.templateMode;
+
+    const rawStatus = req.body?.publishStatus;
+    const publishStatus: TenantCmsChannel['publishStatus'] =
+      rawStatus === 'FEATURED' || rawStatus === 'MAINTENANCE' || rawStatus === 'OPEN'
+        ? rawStatus
+        : existing.publishStatus;
+
+    const heroTagline = sanitizeText(req.body?.heroTagline, existing.heroTagline, 180);
+
+    let customFields: TenantCmsCustomField[] = existing.customFields;
+    if (Array.isArray(req.body?.customFields)) {
+      customFields = req.body.customFields
+        .slice(0, 6)
+        .map((field: unknown, idx: number) => {
+          const item = (field ?? {}) as Record<string, unknown>;
+          const label = sanitizeText(item.label, `Field ${idx + 1}`, 32);
+          const value = sanitizeText(item.value, 'Configured', 64);
+          const key = sanitizeSlug(item.key || label, `field-${idx + 1}`);
+          return { key, label, value };
+        });
+    }
+
+    const updatedChannel: TenantCmsChannel = {
+      channelSlug,
+      channelTitle: CHANNEL_TITLES[channelSlug],
+      templateMode,
+      publishStatus,
+      heroTagline,
+      customFields,
+      updatedAt: new Date().toISOString(),
+    };
+
+    tenant.cmsChannel = updatedChannel;
+
+    deps.appendReceipt({
+      action: 'EXPRESSION_ENGINE_CHANNEL_UPDATED',
+      actor: sess ? sess.operatorHandle : 'PWA-Operator',
+      method: 'PATCH',
+      path: `/api/empire/tenants/${tenant.tenantId}/channel`,
+      riskTier: 'L1',
+      summary: `Updated CMS channel "${updatedChannel.channelTitle}" (${updatedChannel.templateMode}) for ${tenant.name}.`,
+      payload: { tenantId: tenant.tenantId, channelSlug, templateMode, publishStatus },
+    });
+
+    res.json({
+      tenant,
+      directory: Array.from(tenants.values()).map(buildDirectoryItem),
+    });
+  });
+
+  // OpenLiberty-inspired runtime & shield telemetry snapshot
+  let libertySampleCounter = 0;
+  let libertyWindowStart = Date.now();
+  let lastRequestsPerSec = 1.2;
+
+  app.get('/api/empire/tenants/liberty-runtime', (_req: Request, res: Response) => {
+    libertySampleCounter += 1;
+    const nowMs = Date.now();
+    const windowSec = Math.max(1, (nowMs - libertyWindowStart) / 1000);
+    if (windowSec >= 5) {
+      lastRequestsPerSec = Math.max(0.4, Math.round((libertySampleCounter / windowSec) * 10) / 10);
+      libertySampleCounter = 1;
+      libertyWindowStart = nowMs;
+    }
+
+    const mem = process.memoryUsage();
+    const heapUsedMb = Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10;
+    const heapMaxMb = Math.max(256, Math.round((mem.heapTotal / (1024 * 1024)) * 10) / 10);
+    const heapPct = Math.min(100, Math.round((heapUsedMb / Math.max(1, heapMaxMb)) * 1000) / 10);
+
+    const cores = Math.max(1, os.cpus().length);
+    const load1m = os.loadavg()[0] ?? 0;
+    const threadPoolMax = cores * 8;
+    const threadPoolActive = Math.max(
+      2,
+      Math.min(threadPoolMax, Math.round(sessions.size * 2 + load1m * 4 + 2)),
+    );
+
+    const anyLockdown = Array.from(tenants.values()).some(
+      (t) => t.watchtower.status === 'LOCKDOWN',
+    );
+    const edgeCacheHits = Array.from(cachedEdgeProbe.values());
+    const unreachablePenalty =
+      edgeCacheHits.length > 0 && edgeCacheHits.every((p) => !p.reachable) ? 14 : 0;
+    const heapPenalty = heapPct > 85 ? 18 : heapPct > 70 ? 8 : 0;
+    const shieldIntegrityPct = Math.max(
+      25,
+      Math.min(100, 100 - unreachablePenalty - heapPenalty - (anyLockdown ? 12 : 0)),
+    );
+
+    const circuitState: LibertyRuntimeSnapshot['circuitState'] = anyLockdown
+      ? 'OPEN'
+      : unreachablePenalty > 0 || heapPct > 85
+        ? 'HALF_OPEN'
+        : 'CLOSED';
+
+    const runtime: LibertyRuntimeSnapshot = {
+      sampledAt: new Date().toISOString(),
+      serverLabel: 'OpenLiberty · Sovereign Kernel 24',
+      heapUsedMb,
+      heapMaxMb,
+      heapPct,
+      threadPoolActive,
+      threadPoolMax,
+      requestsPerSec: lastRequestsPerSec,
+      circuitState,
+      shieldIntegrityPct,
+      uptimeSec: Math.round(process.uptime()),
+    };
+
+    res.json({ runtime });
   });
 }

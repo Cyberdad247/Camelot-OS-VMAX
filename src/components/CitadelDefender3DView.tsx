@@ -17,6 +17,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import { useAssimilationHud } from '../context/AssimilationHudContext.tsx';
 
 type GamePhase = 'title' | 'playing' | 'paused' | 'victory' | 'gameover' | 'studio';
 type LightingMood = 'gold' | 'cyan' | 'emerald';
@@ -340,6 +341,11 @@ export const CitadelDefender3DView: React.FC = () => {
   const comboRef = useRef(0);
   const novaChargeRef = useRef(100);
   const bestScoreRef = useRef(bestScore);
+  const { dispatchAssimilation } = useAssimilationHud();
+  const dispatchAssimRef = useRef(dispatchAssimilation);
+  useEffect(() => {
+    dispatchAssimRef.current = dispatchAssimilation;
+  }, [dispatchAssimilation]);
 
   const actionsRef = useRef<{
     startGame: () => void;
@@ -385,6 +391,11 @@ export const CitadelDefender3DView: React.FC = () => {
       antialias: true,
       powerPreference: 'high-performance',
     });
+
+    const handleContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
 
     // Software WebGL detection per threejs skill guidelines
     const gl = renderer.getContext();
@@ -591,13 +602,26 @@ export const CitadelDefender3DView: React.FC = () => {
       hitstopTimer = 0.032;
       shakeIntensity = Math.min(0.45, shakeIntensity + 0.16);
       if (!mutedRef.current) sfx.hit();
+      dispatchAssimRef.current({
+        kind: 'combat',
+        label: d.elite ? 'Elite Drone Intercepted' : 'Drone Intercepted',
+        xpBase: d.elite ? 35 : 20,
+        shieldDelta: 1,
+      });
 
       const waveTarget = 5 + waveRef.current * 3;
       if (killedThisWave >= waveTarget) {
         if (waveRef.current >= MAX_WAVES) {
           setPhase('victory');
           if (!mutedRef.current) sfx.victory();
+          dispatchAssimRef.current({
+            kind: 'combat',
+            label: 'Citadel Siege Victory!',
+            xpBase: 120,
+            shieldDelta: 15,
+          });
         } else {
+          const clearedWave = waveRef.current;
           waveRef.current += 1;
           setWave(waveRef.current);
           spawnedThisWave = 0;
@@ -605,6 +629,12 @@ export const CitadelDefender3DView: React.FC = () => {
           spawnTimer = 1.0;
           integrityRef.current = Math.min(100, integrityRef.current + 12);
           setIntegrity(integrityRef.current);
+          dispatchAssimRef.current({
+            kind: 'combat',
+            label: `Wave ${clearedWave} Cleared`,
+            xpBase: 75,
+            shieldDelta: 8,
+          });
         }
       }
     };
@@ -617,6 +647,12 @@ export const CitadelDefender3DView: React.FC = () => {
       shakeIntensity = 0.5;
       hitstopTimer = 0.05;
       if (!mutedRef.current) sfx.nova();
+      dispatchAssimRef.current({
+        kind: 'combat',
+        label: 'Aegis Nova Burst',
+        xpBase: 45,
+        shieldDelta: 6,
+      });
 
       for (let i = drones.length - 1; i >= 0; i--) {
         destroyDrone(i);
@@ -822,6 +858,12 @@ export const CitadelDefender3DView: React.FC = () => {
             setIntegrity(integrityRef.current);
             shakeIntensity = 0.4;
             if (!mutedRef.current) sfx.damage();
+            dispatchAssimRef.current({
+              kind: 'shield',
+              label: 'Citadel Shield Impact',
+              xpBase: 0,
+              shieldDelta: -(d.elite ? 12 : 8),
+            });
 
             if (integrityRef.current <= 0) {
               setPhase('gameover');
@@ -878,6 +920,7 @@ export const CitadelDefender3DView: React.FC = () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
       window.removeEventListener('keydown', handleKeyDown);
       clearEntities();
       controls.dispose();

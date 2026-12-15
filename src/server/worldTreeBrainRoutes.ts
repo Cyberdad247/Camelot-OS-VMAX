@@ -1,6 +1,8 @@
 import crypto from 'crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import type { Express, Request, Response } from 'express';
-import { ai, formatGeminiError, hasGeminiKey } from './geminiClients.ts';
+import { ai, formatGeminiError, hasGeminiKey, ttsAi } from './geminiClients.ts';
 import type {
   CartridgeId,
   NodeRecord,
@@ -44,6 +46,104 @@ function shortHash(seed: string): string {
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function isPrivateIpAddress(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  if (lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80:')) {
+    return true;
+  }
+  if (lower.startsWith('::ffff:')) {
+    return isPrivateIpAddress(lower.slice(7));
+  }
+  const parts = lower.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Only public http:// or https:// URLs are supported.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new Error('Private or loopback hostnames are not permitted.');
+  }
+  if (net.isIP(host) && isPrivateIpAddress(host)) {
+    throw new Error('Private or loopback IP addresses are not permitted.');
+  }
+  try {
+    const resolved = await dns.lookup(host, { all: true });
+    if (resolved.some((r) => isPrivateIpAddress(r.address))) {
+      throw new Error('Target URL resolves to a restricted private network address.');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('restricted')) {
+      throw err;
+    }
+  }
+  return parsed;
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function extractReadableMarkdownFromHtml(html: string, sourceUrl: string): { title: string; markdown: string } {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1].replace(/\s+/g, ' ').trim()) : '';
+
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '\n# $1\n')
+    .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n## $1\n')
+    .replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n### $1\n')
+    .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '\n- $1')
+    .replace(/<\/(p|div|section|article|blockquote|tr)>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+
+  const text = decodeHtmlEntities(cleaned)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 18000);
+
+  const host = (() => {
+    try {
+      return new URL(sourceUrl).hostname;
+    } catch {
+      return 'web-source';
+    }
+  })();
+
+  const finalTitle = rawTitle || `Imported Source (${host})`;
+  const markdown = `# ${finalTitle}\n\n- **Origin URL**: ${sourceUrl}\n- **Captured**: ${nowIso()}\n\n---\n\n${text || '(No readable text extracted from target document.)'}`;
+  return { title: finalTitle, markdown };
 }
 
 function buildTenantLevels(
@@ -1210,6 +1310,406 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
     res.status(201).json({ ...buildPayload(tenant.id, nodeId), file: newFile, receipt });
   });
 
+  // 7b. PATCH update an existing source / notebook note (Live Note Editor)
+  app.patch(
+    '/api/worldtree-brain/tenants/:tenantId/repos/:repoId/sources/:sourceId',
+    (req: Request, res: Response) => {
+      const start = Date.now();
+      const tenantId = Array.isArray(req.params.tenantId) ? req.params.tenantId[0] : req.params.tenantId;
+      const repoId = Array.isArray(req.params.repoId) ? req.params.repoId[0] : req.params.repoId;
+      const sourceId = Array.isArray(req.params.sourceId) ? req.params.sourceId[0] : req.params.sourceId;
+
+      const tenant = tenantId ? tenants.get(tenantId) : undefined;
+      if (!tenant) {
+        res.status(404).json({ error: 'Tenant not found.' });
+        return;
+      }
+
+      let foundLevel: WorldTreeLevelNode | undefined;
+      let foundRepo: WorldTreeRepository | undefined;
+      for (const lvl of tenant.levels) {
+        const r = lvl.repositories.find((item) => item.id === repoId);
+        if (r) {
+          foundLevel = lvl;
+          foundRepo = r;
+          break;
+        }
+      }
+      if (!foundRepo || !foundLevel) {
+        res.status(404).json({ error: 'Repository not found.' });
+        return;
+      }
+
+      const file = foundRepo.files.find((f) => f.id === sourceId);
+      if (!file) {
+        res.status(404).json({ error: 'Source or notebook entry not found.' });
+        return;
+      }
+
+      const nextTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : file.title;
+      const nextContent = typeof req.body?.content === 'string' ? req.body.content : file.content;
+      const nextKind =
+        req.body?.kind === 'notebook' ||
+        req.body?.kind === 'manifest' ||
+        req.body?.kind === 'source' ||
+        req.body?.kind === 'markdown'
+          ? req.body.kind
+          : file.kind;
+
+      if (nextTitle.length < 2) {
+        res.status(400).json({ error: 'Note title must be at least 2 characters.' });
+        return;
+      }
+
+      const ts = nowIso();
+      file.title = nextTitle;
+      file.content = nextContent;
+      file.kind = nextKind;
+      file.sizeBytes = Buffer.byteLength(nextContent, 'utf8');
+      file.updatedAt = ts;
+
+      foundRepo.commitHash = shortHash(`${foundRepo.commitHash}:${file.id}:${nextContent.length}:${ts}`);
+      foundRepo.updatedAt = ts;
+
+      const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : tenant.primaryNodeId;
+      foundLevel.recentEvents.unshift({
+        id: `evt-${Date.now().toString(36)}`,
+        timestamp: ts,
+        actor: foundLevel.guardianKnight,
+        action: 'NOTE_UPDATED',
+        summary: `Saved edits to ${file.path} in ${foundRepo.slug} (${foundRepo.commitHash})`,
+        nodeId,
+      });
+
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: foundLevel.guardianKnight,
+        action: 'WORLDTREE_SOURCE_UPDATED',
+        path: `/api/worldtree-brain/tenants/${tenant.id}/repos/${repoId}/sources/${sourceId}`,
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Saved note "${file.title}" (${file.sizeBytes} B) in ${foundRepo.slug}`,
+        payload: { tenantId: tenant.id, repoId, fileId: file.id, commitHash: foundRepo.commitHash },
+      });
+      deps.broadcastProjection('WORLDTREE_SOURCE_UPDATED');
+      res.json({ ...buildPayload(tenant.id, nodeId), file, receipt });
+    },
+  );
+
+  // 7c. DELETE remove a source / notebook entry from a repository
+  app.delete(
+    '/api/worldtree-brain/tenants/:tenantId/repos/:repoId/sources/:sourceId',
+    (req: Request, res: Response) => {
+      const start = Date.now();
+      const tenantId = Array.isArray(req.params.tenantId) ? req.params.tenantId[0] : req.params.tenantId;
+      const repoId = Array.isArray(req.params.repoId) ? req.params.repoId[0] : req.params.repoId;
+      const sourceId = Array.isArray(req.params.sourceId) ? req.params.sourceId[0] : req.params.sourceId;
+
+      const tenant = tenantId ? tenants.get(tenantId) : undefined;
+      if (!tenant) {
+        res.status(404).json({ error: 'Tenant not found.' });
+        return;
+      }
+
+      let foundLevel: WorldTreeLevelNode | undefined;
+      let foundRepo: WorldTreeRepository | undefined;
+      for (const lvl of tenant.levels) {
+        const r = lvl.repositories.find((item) => item.id === repoId);
+        if (r) {
+          foundLevel = lvl;
+          foundRepo = r;
+          break;
+        }
+      }
+      if (!foundRepo || !foundLevel) {
+        res.status(404).json({ error: 'Repository not found.' });
+        return;
+      }
+
+      const idx = foundRepo.files.findIndex((f) => f.id === sourceId);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Source file not found.' });
+        return;
+      }
+
+      const [removed] = foundRepo.files.splice(idx, 1);
+      const ts = nowIso();
+      foundRepo.commitHash = shortHash(`${foundRepo.commitHash}:del:${removed.id}:${ts}`);
+      foundRepo.updatedAt = ts;
+
+      const nodeId = typeof req.query.nodeId === 'string' ? req.query.nodeId : tenant.primaryNodeId;
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: foundLevel.guardianKnight,
+        action: 'WORLDTREE_SOURCE_REMOVED',
+        path: `/api/worldtree-brain/tenants/${tenant.id}/repos/${repoId}/sources/${sourceId}`,
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Removed "${removed.path}" from ${foundRepo.slug}`,
+        payload: { tenantId: tenant.id, repoId, fileId: removed.id },
+      });
+      deps.broadcastProjection('WORLDTREE_SOURCE_REMOVED');
+      res.json({ ...buildPayload(tenant.id, nodeId), removedId: removed.id, receipt });
+    },
+  );
+
+  // 7d. POST ingest a public web URL into a repository shelf
+  app.post(
+    '/api/worldtree-brain/tenants/:tenantId/repos/:repoId/ingest-url',
+    async (req: Request, res: Response) => {
+      const start = Date.now();
+      const tenantId = Array.isArray(req.params.tenantId) ? req.params.tenantId[0] : req.params.tenantId;
+      const repoId = Array.isArray(req.params.repoId) ? req.params.repoId[0] : req.params.repoId;
+      const tenant = tenantId ? tenants.get(tenantId) : undefined;
+      if (!tenant) {
+        res.status(404).json({ error: 'Tenant not found.' });
+        return;
+      }
+
+      syncNodeHostsFromInventory();
+      const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : tenant.primaryNodeId;
+      const host = nodeHosts.get(nodeId);
+      if (tenant.isolationPolicy === 'AIR_GAPPED' || host?.hostStatus === 'AIR_GAPPED') {
+        res.status(403).json({
+          error: 'Air-Gapped Local Mode blocks outbound URL fetching. Switch to local Text or Document upload.',
+        });
+        return;
+      }
+
+      let foundLevel: WorldTreeLevelNode | undefined;
+      let foundRepo: WorldTreeRepository | undefined;
+      for (const lvl of tenant.levels) {
+        const r = lvl.repositories.find((item) => item.id === repoId);
+        if (r) {
+          foundLevel = lvl;
+          foundRepo = r;
+          break;
+        }
+      }
+      if (!foundRepo || !foundLevel) {
+        res.status(404).json({ error: 'Repository not found.' });
+        return;
+      }
+
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      const customTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+
+      let targetUrl: URL;
+      try {
+        targetUrl = await assertPublicHttpUrl(rawUrl);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid URL provided.' });
+        return;
+      }
+
+      try {
+        const upstream = await fetch(targetUrl.toString(), {
+          headers: {
+            'User-Agent': 'Camelot-OpenNotebook-Ingestor/1.0',
+            Accept: 'text/html, text/markdown, text/plain, application/json;q=0.9',
+          },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!upstream.ok) {
+          res.status(502).json({ error: `Target URL returned HTTP ${upstream.status}.` });
+          return;
+        }
+        const contentType = upstream.headers.get('content-type') || '';
+        const rawBody = await upstream.text();
+        let title = customTitle;
+        let markdown = '';
+
+        if (contentType.includes('text/html') || rawBody.trim().startsWith('<')) {
+          const extracted = extractReadableMarkdownFromHtml(rawBody, targetUrl.toString());
+          title = customTitle || extracted.title;
+          markdown = extracted.markdown;
+        } else {
+          title = customTitle || `${targetUrl.hostname}${targetUrl.pathname.slice(0, 32)}`;
+          markdown = `# ${title}\n\n- **Origin URL**: ${targetUrl.toString()}\n- **Captured**: ${nowIso()}\n\n---\n\n${rawBody.slice(0, 18000)}`;
+        }
+
+        const ts = nowIso();
+        const safeSlug = title.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 42) || 'web-source';
+        const newFile = {
+          id: `f-url-${Date.now().toString(36)}`,
+          path: `web/${safeSlug}.md`,
+          title,
+          kind: 'source' as const,
+          language: 'markdown',
+          sizeBytes: Buffer.byteLength(markdown, 'utf8'),
+          updatedAt: ts,
+          content: markdown,
+          sourceUrl: targetUrl.toString(),
+          sourceType: 'url' as const,
+        };
+
+        foundRepo.files.unshift(newFile);
+        foundRepo.commitHash = shortHash(`${foundRepo.commitHash}:${newFile.id}:${ts}`);
+        foundRepo.updatedAt = ts;
+
+        foundLevel.recentEvents.unshift({
+          id: `evt-${Date.now().toString(36)}`,
+          timestamp: ts,
+          actor: foundLevel.guardianKnight,
+          action: 'URL_INGESTED',
+          summary: `Ingested URL ${targetUrl.hostname} into ${foundRepo.slug} (${newFile.sizeBytes} B)`,
+          nodeId,
+        });
+
+        const receipt = deps.appendReceipt({
+          tenant: tenant.id,
+          actor: foundLevel.guardianKnight,
+          action: 'WORLDTREE_URL_INGESTED',
+          path: `/api/worldtree-brain/tenants/${tenant.id}/repos/${repoId}/ingest-url`,
+          status: 'SUCCESS',
+          durationMs: Date.now() - start,
+          summary: `Ingested web source "${title}" from ${targetUrl.hostname}`,
+          payload: { tenantId: tenant.id, repoId, fileId: newFile.id, sourceUrl: targetUrl.toString() },
+        });
+        deps.broadcastProjection('WORLDTREE_URL_INGESTED');
+        res.status(201).json({ ...buildPayload(tenant.id, nodeId), file: newFile, receipt });
+      } catch (err) {
+        res.status(502).json({
+          error: `Could not fetch target URL: ${err instanceof Error ? err.message : 'Network error'}`,
+        });
+      }
+    },
+  );
+
+  // 7e. POST ingest an uploaded document (.md, .txt, .json, .csv, .pdf)
+  app.post(
+    '/api/worldtree-brain/tenants/:tenantId/repos/:repoId/ingest-document',
+    async (req: Request, res: Response) => {
+      const start = Date.now();
+      const tenantId = Array.isArray(req.params.tenantId) ? req.params.tenantId[0] : req.params.tenantId;
+      const repoId = Array.isArray(req.params.repoId) ? req.params.repoId[0] : req.params.repoId;
+      const tenant = tenantId ? tenants.get(tenantId) : undefined;
+      if (!tenant) {
+        res.status(404).json({ error: 'Tenant not found.' });
+        return;
+      }
+
+      let foundLevel: WorldTreeLevelNode | undefined;
+      let foundRepo: WorldTreeRepository | undefined;
+      for (const lvl of tenant.levels) {
+        const r = lvl.repositories.find((item) => item.id === repoId);
+        if (r) {
+          foundLevel = lvl;
+          foundRepo = r;
+          break;
+        }
+      }
+      if (!foundRepo || !foundLevel) {
+        res.status(404).json({ error: 'Repository not found.' });
+        return;
+      }
+
+      const fileName = typeof req.body?.fileName === 'string' ? req.body.fileName.trim() : 'document.txt';
+      const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'text/plain';
+      const customTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+      const textContent = typeof req.body?.textContent === 'string' ? req.body.textContent : '';
+      const base64Data = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
+      const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : tenant.primaryNodeId;
+
+      const cleanTitle =
+        customTitle || fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Uploaded Document';
+
+      let finalMarkdown = '';
+
+      if (mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf')) {
+        syncNodeHostsFromInventory();
+        const host = nodeHosts.get(nodeId);
+        if (tenant.isolationPolicy === 'AIR_GAPPED' || host?.hostStatus === 'AIR_GAPPED') {
+          res.status(403).json({
+            error: 'Air-Gapped Local Mode blocks external Gemini PDF parsing. Paste extracted Markdown text directly.',
+          });
+          return;
+        }
+        if (!hasGeminiKey()) {
+          res.status(503).json({
+            error: 'PDF document extraction requires GEMINI_API_KEY in Settings > Secrets.',
+          });
+          return;
+        }
+        const cleanedBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
+        if (!cleanedBase64 || cleanedBase64.length > 10_000_000) {
+          res.status(400).json({ error: 'PDF payload is empty or exceeds the 7 MB upload limit.' });
+          return;
+        }
+        try {
+          const interaction = await ai.interactions.create({
+            model: 'gemini-4-hydrogen',
+            input: [
+              {
+                type: 'document',
+                mime_type: 'application/pdf',
+                data: cleanedBase64,
+              },
+              {
+                type: 'text',
+                text: `Extract the full structured contents, section headings, key tables, and technical takeaways from "${fileName}" as clean Markdown.`,
+              },
+            ],
+            store: false,
+          } as never);
+          const extracted = (interaction.output_text ?? '').trim();
+          finalMarkdown = `# ${cleanTitle}\n\n- **Source Document**: \`${fileName}\` (PDF)\n- **Ingested**: ${nowIso()}\n\n---\n\n${extracted || '(Empty PDF extraction result.)'}`;
+        } catch (err) {
+          const formatted = formatGeminiError(err, 'PDF Document Extraction');
+          res.status(formatted.status).json({ error: formatted.message });
+          return;
+        }
+      } else {
+        const trimmed = textContent.trim();
+        if (trimmed.length < 2) {
+          res.status(400).json({ error: 'Uploaded file contains no readable text content.' });
+          return;
+        }
+        finalMarkdown = trimmed.slice(0, 32000);
+      }
+
+      const ts = nowIso();
+      const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]+/g, '-');
+      const newFile = {
+        id: `f-doc-${Date.now().toString(36)}`,
+        path: `documents/${safeFileName}`,
+        title: cleanTitle,
+        kind: 'source' as const,
+        language: fileName.endsWith('.json') ? 'json' : fileName.endsWith('.yaml') ? 'yaml' : 'markdown',
+        sizeBytes: Buffer.byteLength(finalMarkdown, 'utf8'),
+        updatedAt: ts,
+        content: finalMarkdown,
+        sourceType: 'document' as const,
+      };
+
+      foundRepo.files.unshift(newFile);
+      foundRepo.commitHash = shortHash(`${foundRepo.commitHash}:${newFile.id}:${ts}`);
+      foundRepo.updatedAt = ts;
+
+      foundLevel.recentEvents.unshift({
+        id: `evt-${Date.now().toString(36)}`,
+        timestamp: ts,
+        actor: foundLevel.guardianKnight,
+        action: 'DOCUMENT_INGESTED',
+        summary: `Ingested document "${fileName}" into ${foundRepo.slug} (${newFile.sizeBytes} B)`,
+        nodeId,
+      });
+
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: foundLevel.guardianKnight,
+        action: 'WORLDTREE_DOCUMENT_INGESTED',
+        path: `/api/worldtree-brain/tenants/${tenant.id}/repos/${repoId}/ingest-document`,
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Ingested document "${fileName}" into ${foundRepo.slug}`,
+        payload: { tenantId: tenant.id, repoId, fileId: newFile.id, fileName },
+      });
+      deps.broadcastProjection('WORLDTREE_DOCUMENT_INGESTED');
+      res.status(201).json({ ...buildPayload(tenant.id, nodeId), file: newFile, receipt });
+    },
+  );
+
   // 8. POST execute Excalibur level command (L5-L7 privileged actions & seals require Bio-Auth lease -> 403)
   app.post('/api/worldtree-brain/tenants/:tenantId/levels/:levelId/command', (req: Request, res: Response) => {
     const start = Date.now();
@@ -1473,7 +1973,7 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
     });
   });
 
-  // 12. POST grounded NotebookLM / Open-Notebook synthesis via real server-side @google/genai (gemini-4-hydrogen)
+  // 12. POST grounded NotebookLM / Open-Notebook synthesis via real server-side @google/genai Interactions API
   app.post('/api/worldtree-brain/synthesize', async (req: Request, res: Response) => {
     const start = Date.now();
     const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId : 'camelot-core';
@@ -1507,39 +2007,45 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
     }
 
     const level = tenant.levels.find((l) => l.levelId === levelId) ?? tenant.levels[0];
-    const allFiles = level.repositories.flatMap((r) =>
-      r.files.map((f) => ({ repoSlug: r.slug, branch: r.branch, ...f })),
+    const allFiles = tenant.levels.flatMap((lvl) =>
+      lvl.repositories.flatMap((r) =>
+        r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: lvl.levelId, ...f })),
+      ),
+    );
+    const levelScopedFiles = level.repositories.flatMap((r) =>
+      r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: level.levelId, ...f })),
     );
     const chosenFiles =
-      sourceIds.length > 0 ? allFiles.filter((f) => sourceIds.includes(f.id)) : allFiles.slice(0, 6);
+      sourceIds.length > 0
+        ? allFiles.filter((f) => sourceIds.includes(f.id))
+        : levelScopedFiles.slice(0, 6);
 
     const contextBlock = chosenFiles
       .map(
         (f, idx) =>
-          `[Source ${idx + 1}: ${f.repoSlug}@${f.branch} :: ${f.path}]\n${f.content.slice(0, 1800)}`,
+          `[Source ${idx + 1}: ${f.title} (${f.repoSlug}@${f.branch} :: ${f.path})]\n${f.content.slice(0, 1800)}`,
       )
       .join('\n\n---\n\n');
 
     const modeInstructions: Record<string, string> = {
       study_guide:
-        'Produce a crisp, structured Study Guide with Key Architecture Concepts, Verification Invariants, and 3 Operator Review Questions grounded strictly in the provided sources.',
-      qa: 'Answer the operator question directly using only grounded citations from the provided repository sources (cite [Source N]).',
+        'Produce a crisp, structured Study Guide with Key Architecture Concepts, Verification Invariants, and 3 Operator Review Questions grounded strictly in the provided sources. Cite inline using exact tokens like [Source 1] or [Source 2].',
+      qa: 'Answer the operator question directly using only grounded citations from the provided repository sources. Cite inline using exact tokens like [Source 1], [Source 2].',
       architecture_brief:
-        'Produce a concise Executive Architecture Brief covering System Boundaries, Risk Controls, Pillar Cartridge Dependencies, and Recommended Next Actions.',
+        'Produce a concise Executive Architecture Brief covering System Boundaries, Risk Controls, Dependencies, and Recommended Next Actions. Cite inline using exact tokens like [Source 1], [Source 2].',
       audio_overview:
         'Write a crisp, natural 6-turn Dual-Host Audio Overview dialogue between "Merlin" and "Anya" discussing the provided repository sources. Format EVERY line strictly as "Merlin: ..." or "Anya: ..." with no markdown headings or bullet points so it can be sent directly to Dual-Host TTS.',
     };
 
     try {
-      const response = await ai.models.generateContent({
+      const interaction = await ai.interactions.create({
         model: 'gemini-4-hydrogen',
-        contents: `Tenant: ${tenant.name} (${tenant.slug})\nLocal Host Node: ${host?.nodeName ?? tenant.primaryNodeId}\nWorld Tree Level: ${level.levelId} — ${level.name}\n\nRepository Sources:\n${contextBlock || '(No files selected on this level.)'}\n\nOperator Prompt: ${prompt || 'Synthesize the active repository sources for this World Tree stratum.'}`,
-        config: {
-          systemInstruction: `You are the Camelot-OS World Tree Cloud-Brain synthesizer bridging Mind 1 (Gemini NotebookLM, authority: false) and Mind 2 (Open-Notebooks, sovereign local truth). ${modeInstructions[mode] ?? modeInstructions.study_guide}`,
-        },
+        input: `Tenant: ${tenant.name} (${tenant.slug})\nLocal Host Node: ${host?.nodeName ?? tenant.primaryNodeId}\nWorld Tree Level: ${level.levelId} — ${level.name}\n\nRepository Sources:\n${contextBlock || '(No files selected on this level.)'}\n\nOperator Prompt: ${prompt || 'Synthesize the active repository sources for this World Tree stratum.'}`,
+        system_instruction: `You are the Camelot-OS World Tree Cloud-Brain synthesizer bridging Mind 1 (Gemini NotebookLM, authority: false) and Mind 2 (Open-Notebooks, sovereign local truth). ${modeInstructions[mode] ?? modeInstructions.study_guide}`,
+        store: false,
       });
 
-      const output = (response.text ?? '').trim();
+      const output = (interaction.output_text ?? '').trim();
       const receipt = deps.appendReceipt({
         tenant: tenant.id,
         actor: `Gemini NotebookLM (${level.levelId})`,
@@ -1557,7 +2063,15 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
         levelId: level.levelId,
         tenantId: tenant.id,
         nodeId: host?.nodeId ?? tenant.primaryNodeId,
-        sourcesUsed: chosenFiles.map((f) => ({ id: f.id, path: f.path, repoSlug: f.repoSlug })),
+        sourcesUsed: chosenFiles.map((f, idx) => ({
+          citationIndex: idx + 1,
+          id: f.id,
+          title: f.title,
+          path: f.path,
+          repoId: f.repoId,
+          repoSlug: f.repoSlug,
+          levelId: f.levelId,
+        })),
         output,
         receipt,
       });
@@ -1573,6 +2087,171 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
         summary: formatted.message,
         payload: { tenantId: tenant.id, levelId: level.levelId, mode },
       });
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 13. POST generate Dual-Host Audio Overview WAV directly from World Tree sources or an existing script
+  app.post('/api/worldtree-brain/audio-overview', async (req: Request, res: Response) => {
+    const start = Date.now();
+    const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId : 'camelot-core';
+    const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : undefined;
+    const levelId = req.body?.levelId as WorldTreeLevelId;
+    const sourceIds = Array.isArray(req.body?.sourceIds) ? (req.body.sourceIds as string[]) : [];
+    const providedScript = typeof req.body?.scriptText === 'string' ? req.body.scriptText.trim() : '';
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+
+    syncNodeHostsFromInventory();
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: 'World Tree tenant not found.' });
+      return;
+    }
+    const host = (nodeId && nodeHosts.get(nodeId)) || nodeHosts.get(tenant.primaryNodeId);
+    if (tenant.isolationPolicy === 'AIR_GAPPED' || host?.hostStatus === 'AIR_GAPPED') {
+      res.status(403).json({
+        error: 'Air-Gapped Local Mode is enforced. Cloud Dual-Host Audio Overview generation is blocked.',
+      });
+      return;
+    }
+    if (!hasGeminiKey()) {
+      res.status(503).json({
+        error: 'Audio Overview synthesis requires GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const level = tenant.levels.find((l) => l.levelId === levelId) ?? tenant.levels[0];
+    const allFiles = tenant.levels.flatMap((lvl) =>
+      lvl.repositories.flatMap((r) =>
+        r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: lvl.levelId, ...f })),
+      ),
+    );
+    const levelScopedFiles = level.repositories.flatMap((r) =>
+      r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: level.levelId, ...f })),
+    );
+    const chosenFiles =
+      sourceIds.length > 0
+        ? allFiles.filter((f) => sourceIds.includes(f.id))
+        : levelScopedFiles.slice(0, 6);
+
+    try {
+      let scriptText: string = providedScript;
+      if (!scriptText) {
+        const contextBlock = chosenFiles
+          .map(
+            (f, idx) =>
+              `[Source ${idx + 1}: ${f.title} (${f.repoSlug} :: ${f.path})]\n${f.content.slice(0, 1400)}`,
+          )
+          .join('\n\n---\n\n');
+
+        const scriptInteraction = await ai.interactions.create({
+          model: 'gemini-4-hydrogen',
+          input: `Tenant: ${tenant.name}\nStratum: ${level.levelId} — ${level.name}\n\nSources:\n${contextBlock || '(General World Tree workspace overview)'}\n\nFocus: ${prompt || 'Summarize the key takeaways, architecture contracts, and notable details cleanly.'}`,
+          system_instruction:
+            'Write a crisp, natural 6-turn Dual-Host Audio Overview podcast script between "Merlin" and "Anya" discussing the provided notebook sources. Format EVERY line strictly as "Merlin: ..." or "Anya: ..." with 1-2 engaging sentences per turn and no markdown formatting.',
+          store: false,
+        });
+        scriptText = String(
+          (scriptInteraction as { output_text?: string }).output_text ?? '',
+        ).trim();
+      }
+
+      const turns: Array<{ speaker: string; text: string }> = scriptText
+        .split('\n')
+        .map((line: string) => line.trim())
+        .filter((line: string) => line.includes(':'))
+        .slice(0, 8)
+        .map((line: string, idx: number) => {
+          const colon = line.indexOf(':');
+          const rawSpeaker = line.slice(0, colon).trim().toLowerCase();
+          const speaker = rawSpeaker.includes('anya')
+            ? 'Anya'
+            : rawSpeaker.includes('merlin')
+              ? 'Merlin'
+              : idx % 2 === 0
+                ? 'Merlin'
+                : 'Anya';
+          const text = line.slice(colon + 1).replace(/[*_`#]/g, '').trim();
+          return { speaker, text };
+        })
+        .filter((t) => t.text.length > 0);
+
+      if (turns.length === 0) {
+        res.status(422).json({ error: 'Could not extract speaker dialogue turns for Audio Overview.' });
+        return;
+      }
+
+      const inputBlocks = turns.map((turn) => ({
+        type: 'text' as const,
+        text: `${turn.speaker}: ${turn.text}`,
+        annotations: [
+          {
+            type: 'speech_metadata' as const,
+            speaker: turn.speaker,
+            style:
+              turn.speaker === 'Merlin'
+                ? 'Clear, warm analytical host presenting research insights'
+                : 'Sharp, engaged co-host highlighting architecture takeaways',
+          },
+        ],
+      }));
+
+      const ttsInteraction = await ttsAi.interactions.create({
+        model: 'gemini-3.8-flash-tts',
+        input: inputBlocks,
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: {
+            speakers: [
+              { speaker: 'Merlin', voice: 'Charon' },
+              { speaker: 'Anya', voice: 'Aoede' },
+            ],
+          },
+        },
+        store: false,
+      } as never);
+
+      const audioObj = (ttsInteraction as { output_audio?: { data?: string; mime_type?: string } }).output_audio;
+      const audioBase64 = audioObj?.data || '';
+      const mimeType = audioObj?.mime_type || 'audio/wav';
+
+      if (!audioBase64) {
+        res.status(502).json({ error: 'Gemini Dual-Host TTS did not return an audio waveform.' });
+        return;
+      }
+
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: 'Merlin & Anya (Audio Overview)',
+        action: 'WORLDTREE_AUDIO_OVERVIEW_SYNTHESIZED',
+        path: '/api/worldtree-brain/audio-overview',
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Generated Dual-Host Audio Overview (${turns.length} turns) for "${tenant.name}" ${level.levelId}`,
+        payload: { tenantId: tenant.id, levelId: level.levelId, turns: turns.length },
+      });
+
+      res.json({
+        model: 'gemini-3.8-flash-tts',
+        scriptModel: 'gemini-4-hydrogen',
+        mimeType,
+        audioBase64,
+        scriptText: turns.map((t) => `${t.speaker}: ${t.text}`).join('\n'),
+        turns,
+        sourcesUsed: chosenFiles.map((f, idx) => ({
+          citationIndex: idx + 1,
+          id: f.id,
+          title: f.title,
+          path: f.path,
+          repoId: f.repoId,
+          repoSlug: f.repoSlug,
+          levelId: f.levelId,
+        })),
+        receipt,
+      });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'World Tree Dual-Host Audio Overview');
       res.status(formatted.status).json({ error: formatted.message });
     }
   });

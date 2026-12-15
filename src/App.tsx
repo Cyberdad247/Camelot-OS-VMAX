@@ -3,6 +3,7 @@ import {
   AudioLines,
   Brain,
   Briefcase,
+  Clapperboard,
   Database,
   Film,
   FolderTree,
@@ -50,6 +51,7 @@ import { EmpireTenantLoginModal } from './components/EmpireTenantLoginModal.tsx'
 import { CinematicBioAuthIntro } from './components/CinematicBioAuthIntro.tsx';
 import { TenantVideoCarouselStage } from './components/TenantVideoCarouselStage.tsx';
 import { CreativeMediaStudioView } from './components/CreativeMediaStudioView.tsx';
+import { AgentVideoCartridgeView } from './components/AgentVideoCartridgeView.tsx';
 import { CitadelDefender3DView } from './components/CitadelDefender3DView.tsx';
 import { GeminiIntelligenceHubView } from './components/GeminiIntelligenceHubView.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
@@ -62,6 +64,8 @@ import {
 } from './components/PwaShellNav.tsx';
 import { useDisplayProfile } from './hooks/useDisplayProfile.ts';
 import { CITADEL_BG_IMG } from './assets/brandAssets.ts';
+import { AssimilationHudProvider } from './context/AssimilationHudContext.tsx';
+import { UnifiedAssimilationHudOverlay } from './components/UnifiedAssimilationHudOverlay.tsx';
 
 interface ViewMeta {
   id: WorkspaceSectionId;
@@ -109,8 +113,8 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
   },
   worldtree: {
     id: 'worldtree',
-    label: 'Knight Cards & Tree',
-    section: '18 3D-Backed Profiles · Lattice',
+    label: 'World Tree Library',
+    section: 'Open Notebook · Sources · Reader · AI Studio',
     icon: Network,
   },
   forge: {
@@ -184,6 +188,12 @@ const VIEW_META: Record<WorkspaceSectionId, ViewMeta> = {
     label: '2-Mind CloudBrain',
     section: 'NotebookLM · Open-Notebooks · HTMX',
     icon: Database,
+  },
+  'agent-video': {
+    id: 'agent-video',
+    label: 'Agent Video Toolkit',
+    section: 'Storyboard · Motion · Voiceover · WebM',
+    icon: Clapperboard,
   },
 };
 
@@ -338,6 +348,17 @@ const NAV_PILLARS: NavPillar[] = [
     icon: Layers,
     views: ['vault'],
   },
+  {
+    id: 'cartridge_agent_video',
+    cartridgeId: 'agent-video-toolkit',
+    slotCode: 'CART-VIDEO-07',
+    group: 'cartridge',
+    pinned: false,
+    label: 'Agent Video Toolkit',
+    caption: 'Storyboard · Motion · Voiceover',
+    icon: Clapperboard,
+    views: ['agent-video'],
+  },
 ];
 
 const ACCENT_HEX: Record<AccentThemeId, string> = {
@@ -348,7 +369,7 @@ const ACCENT_HEX: Record<AccentThemeId, string> = {
 
 const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v16';
 
-export default function App() {
+function AppShell() {
   const [uxStage, setUxStage] = useState<'intro' | 'tenants' | 'workspace'>('intro');
   const [pwaAuthMethod, setPwaAuthMethod] = useState<'biometric-scan' | 'webauthn-passkey' | 'skip' | null>(null);
   const [shellMode, setShellMode] = useState<'admin' | 'public'>('admin');
@@ -649,6 +670,7 @@ export default function App() {
     set.add('watchtower');
     set.add('drive');
     set.add('shell');
+    set.add('agent-video');
     return set;
   }, [snapshot?.nodeShell?.enabledSections]);
 
@@ -661,13 +683,19 @@ export default function App() {
       ? new Set<CartridgeId>(empireSession.tenant.allowedCartridgeIds)
       : null;
 
-    return NAV_PILLARS.filter((pillar) =>
-      tenantAllowed ? tenantAllowed.has(pillar.cartridgeId as CartridgeId) : true,
-    )
+    return NAV_PILLARS.filter((pillar) => {
+      const cart = cartMap.get(pillar.cartridgeId);
+      if (pillar.cartridgeId === 'agent-video-toolkit') {
+        return Boolean(cart && cart.status !== 'LOCKED');
+      }
+      return tenantAllowed ? tenantAllowed.has(pillar.cartridgeId as CartridgeId) : true;
+    })
       .map((pillar) => {
         const cart = cartMap.get(pillar.cartridgeId);
         const mounted = cart
-          ? cart.status === 'ACTIVE' || (Boolean(pwaAuthMethod || empireSession) && cart.status === 'UNLOCKED')
+          ? pillar.cartridgeId === 'agent-video-toolkit'
+            ? cart.status === 'ACTIVE'
+            : cart.status === 'ACTIVE' || (Boolean(pwaAuthMethod || empireSession) && cart.status === 'UNLOCKED')
           : true;
         const pinned = cart?.pinned ?? pillar.pinned;
         const ramMb = cart?.ramFootprintMb ?? 48;
@@ -836,6 +864,7 @@ export default function App() {
           directory={empireDirectory}
           gateSecretRequired={gateSecretRequired}
           onEnterEmpire={(session) => handleEnterEmpireFromStage(session)}
+          onDirectoryUpdated={setEmpireDirectory}
           onOpenForgeModal={() => setTenantLoginOpen(true)}
           onReplayIntro={() => setUxStage('intro')}
         />
@@ -998,13 +1027,23 @@ export default function App() {
         )}
 
         {/* Viewport Workspace (Internal Scroll Container for Rock-Solid Shell) */}
-        <main className="flex-1 overflow-y-auto">
+        <main
+          className={
+            activeView === 'worldtree'
+              ? 'flex-1 min-h-0 overflow-hidden flex flex-col'
+              : 'flex-1 overflow-y-auto'
+          }
+        >
           <div
-            className={`w-full mx-auto pb-20 lg:pb-8 ${
-              activeView === 'forge' || activeView === 'citadel3d'
-                ? 'p-3 sm:p-4 max-w-[1640px]'
-                : 'p-4 lg:p-7 max-w-[1440px]'
-            }`}
+            className={
+              activeView === 'worldtree'
+                ? 'flex-1 min-h-0 w-full flex flex-col pb-16 lg:pb-0'
+                : `w-full mx-auto pb-20 lg:pb-8 ${
+                    activeView === 'forge' || activeView === 'citadel3d'
+                      ? 'p-3 sm:p-4 max-w-[1640px]'
+                      : 'p-4 lg:p-7 max-w-[1440px]'
+                  }`
+            }
           >
           {loadError && !snapshot ? (
             <div className="border border-rose-500/30 bg-rose-950/20 p-6 text-sm text-rose-200 space-y-3">
@@ -1023,9 +1062,13 @@ export default function App() {
               <div className="h-96 bg-[#0d1219] border border-white/10" />
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className={activeView === 'worldtree' ? 'flex-1 min-h-0 flex flex-col' : 'space-y-5'}>
               {activePillar && activePillar.visibleViews.length > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 border-b border-white/10 ${
+                    activeView === 'worldtree' ? 'px-4 py-2 bg-[#080b10] shrink-0' : 'pb-3'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={`${activePillar.label} Sub-Views`}>
                     {activePillar.visibleViews.map((subId) => {
                       const meta = VIEW_META[subId];
@@ -1059,7 +1102,14 @@ export default function App() {
                 </div>
               )}
 
-              <div key={activeView} className="animate-tab-fade-enter">
+              <div
+                key={activeView}
+                className={
+                  activeView === 'worldtree'
+                    ? 'flex-1 min-h-0 animate-tab-fade-enter'
+                    : 'animate-tab-fade-enter'
+                }
+              >
                 {(activeView === 'empire' || activeView === 'icm') &&
                   (empireSession ? (
                     <TailscaleEmpireCartridgeView
@@ -1187,6 +1237,13 @@ export default function App() {
                 />
               )}
               {activeView === 'media' && <CreativeMediaStudioView onRefresh={fetchSnapshot} />}
+              {activeView === 'agent-video' && (
+                <AgentVideoCartridgeView
+                  snapshot={snapshot}
+                  onNavigate={setActiveView}
+                  onRefresh={fetchSnapshot}
+                />
+              )}
               {activeView === 'citadel3d' && <CitadelDefender3DView />}
               {activeView === 'shell' && (
                 <NodeShellHubView
@@ -1204,6 +1261,7 @@ export default function App() {
               {activeView === 'worldtree' && (
                 <WorldTreeView
                   snapshot={snapshot}
+                  sovereignSession={sovereignSession}
                   onNavigate={setActiveView}
                   onRefresh={fetchSnapshot}
                   onOpenWorldTreeBrain={(tenantId, nodeId) => {
@@ -1334,7 +1392,20 @@ export default function App() {
         onClose={() => setTenantLoginOpen(false)}
       />
 
+      <UnifiedAssimilationHudOverlay
+        activeView={activeView}
+        empireSession={empireSession}
+      />
+
       <OfflineIndicator />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AssimilationHudProvider>
+      <AppShell />
+    </AssimilationHudProvider>
   );
 }

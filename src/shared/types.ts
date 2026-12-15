@@ -238,6 +238,7 @@ export type CartridgeId =
   | 'kba-executive'
   | 'digital-factory'
   | '1vizion-rcrds'
+  | 'agent-video-toolkit'
   | `cart-skill-${string}`;
 
 export interface CartridgeMetadata {
@@ -523,6 +524,7 @@ export type WorkspaceSectionId =
   | 'portfolio'
   | 'forge'
   | 'media'
+  | 'agent-video'
   | 'citadel3d'
   | 'shell'
   | 'worldtree'
@@ -1357,6 +1359,8 @@ export interface WorldTreeRepoFile {
   sizeBytes: number;
   updatedAt: string;
   content: string;
+  sourceUrl?: string;
+  sourceType?: 'text' | 'url' | 'document' | 'synthesis';
 }
 
 export interface WorldTreeRepository {
@@ -1838,6 +1842,46 @@ export interface EmpireTenantKnightCard {
   voiceConfig?: KnightOmniVoiceConfig;
 }
 
+export type TenantCmsChannelSlug =
+  | 'bare-metal-sovereign'
+  | 'cloud-relay'
+  | 'edge-field';
+
+export type TenantCmsTemplateMode =
+  | 'cinematic-reel'
+  | 'telemetry-split'
+  | 'compact-matrix';
+
+export interface TenantCmsCustomField {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export interface TenantCmsChannel {
+  channelSlug: TenantCmsChannelSlug;
+  channelTitle: string;
+  templateMode: TenantCmsTemplateMode;
+  publishStatus: 'OPEN' | 'FEATURED' | 'MAINTENANCE';
+  heroTagline: string;
+  customFields: TenantCmsCustomField[];
+  updatedAt: string;
+}
+
+export interface LibertyRuntimeSnapshot {
+  sampledAt: string;
+  serverLabel: string;
+  heapUsedMb: number;
+  heapMaxMb: number;
+  heapPct: number;
+  threadPoolActive: number;
+  threadPoolMax: number;
+  requestsPerSec: number;
+  circuitState: 'CLOSED' | 'HALF_OPEN' | 'OPEN';
+  shieldIntegrityPct: number;
+  uptimeSec: number;
+}
+
 export interface EmpireTenantProfile {
   tenantId: string;
   slug: string;
@@ -1863,6 +1907,7 @@ export interface EmpireTenantProfile {
   knights: EmpireTenantKnightCard[];
   activeKnightId: string;
   watchtower: EmpireWatchtowerState;
+  cmsChannel?: TenantCmsChannel;
   createdAt: string;
 }
 
@@ -1880,6 +1925,7 @@ export interface EmpireTenantDirectoryItem {
   hypervisorMode: EmpireHypervisorMode;
   allowedCartridgeCount: number;
   watchtowerStatus: EmpireWatchtowerState['status'];
+  cmsChannel?: TenantCmsChannel;
 }
 
 export interface EmpireTenantSession {
@@ -1893,4 +1939,59 @@ export interface EmpireTenantSession {
   gateSecretRequired: boolean;
   tenant: EmpireTenantProfile;
 }
+
+export type AgentVideoTransition =
+  | 'blur-fade'
+  | 'glitch'
+  | 'light-leak'
+  | 'slide-up'
+  | 'zoom'
+  | 'checkerboard';
+
+export type AgentVideoSceneType = 'title' | 'demo' | 'stats' | 'outro';
+
+export type AgentVideoBrandTheme =
+  | 'sovereign-gold'
+  | 'excalibur-cyan'
+  | 'openliberty-emerald';
+
+export type AgentVideoVoiceName = 'Charon' | 'Fenrir' | 'Zephyr' | 'Kore' | 'Puck';
+
+export interface AgentVideoMetricItem {
+  label: string;
+  value: string;
+}
+
+export interface AgentVideoScene {
+  id: string;
+  type: AgentVideoSceneType;
+  kicker: string;
+  headline: string;
+  body: string;
+  durationSec: number;
+  transition: AgentVideoTransition;
+  voiceoverLine: string;
+  metrics?: AgentVideoMetricItem[];
+}
+
+export interface AgentVideoProject {
+  id: string;
+  title: string;
+  brief: string;
+  fps: 30;
+  brandTheme: AgentVideoBrandTheme;
+  showLogoWatermark: boolean;
+  showVignette: boolean;
+  showCaptions: boolean;
+  duckMusicOnVoice: boolean;
+  backdropMode: 'programmatic' | 'custom-video';
+  customVideoUrl?: string;
+  voiceName: AgentVideoVoiceName;
+  voiceoverAudioDataUrl?: string;
+  soundtrackAudioDataUrl?: string;
+  soundtrackVolume: number;
+  scenes: AgentVideoScene[];
+  updatedAt: string;
+}
+
 

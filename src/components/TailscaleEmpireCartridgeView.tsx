@@ -33,6 +33,7 @@ import {
   EmpireNodeTelemetryGraphs,
   type EmpireTelemetryTimelinePoint,
 } from './EmpireNodeTelemetryGraphs.tsx';
+import { useAssimilationHud } from '../context/AssimilationHudContext.tsx';
 
 interface LocalNodeIcmMiniProps {
   fileCount: number;
@@ -718,6 +719,7 @@ export function TailscaleEmpireCartridgeView({
   const [telemetryIntervalMs, setTelemetryIntervalMs] = useState<number>(2500);
   const [telemetrySamplingBusy, setTelemetrySamplingBusy] = useState<boolean>(false);
   const [telemetryError, setTelemetryError] = useState<string | null>(null);
+  const { dispatchAssimilation, setShieldOverride } = useAssimilationHud();
 
   const getLatency = (node: EmpireNodeEndpoint) => latencies[node.id] ?? node.latencyMs;
   const getLoad = (node: EmpireNodeEndpoint) => liveLoads[node.id] ?? node.loadPct;
@@ -826,13 +828,21 @@ export function TailscaleEmpireCartridgeView({
 
         const sweep = await serverPromise;
         setServerSweep(sweep);
+        if (!quickSample) {
+          dispatchAssimilation({
+            kind: 'sweep',
+            label: `${edgeNode.name} Diagnostic Sweep`,
+            xpBase: 30,
+            shieldDelta: reachable ? 5 : 2,
+          });
+        }
       } catch {
         // Keep last observed telemetry intact on transient failure
       } finally {
         setDiagRunning(false);
       }
     },
-    [edgeNode, empireSession.sessionToken, probeEndpointFromBrowser],
+    [dispatchAssimilation, edgeNode, empireSession.sessionToken, probeEndpointFromBrowser],
   );
 
   useEffect(() => {
@@ -966,6 +976,18 @@ export function TailscaleEmpireCartridgeView({
           }));
         }
 
+        const avgLoss =
+          (cyberSample.packetLossPct + excaliburSample.packetLossPct + s26Sample.packetLossPct) / 3;
+        setShieldOverride(Math.max(35, Math.round(100 - avgLoss * 0.45)));
+        if (burstCount > 1) {
+          dispatchAssimilation({
+            kind: 'sweep',
+            label: `${localNode.name} & ${edgeNode?.name ?? 'S26'} Telemetry Sample`,
+            xpBase: 25,
+            shieldDelta: 3,
+          });
+        }
+
         setTelemetryError(null);
       } catch (err) {
         setTelemetryError(err instanceof Error ? err.message : 'Unable to sample node telemetry.');
@@ -973,7 +995,7 @@ export function TailscaleEmpireCartridgeView({
         setTelemetrySamplingBusy(false);
       }
     },
-    [authorityNode.id, authorityNode.loadPct, edgeNode, empireSession.sessionToken, localNode.id, localNode.loadPct, probeEndpointFromBrowser],
+    [authorityNode.id, authorityNode.loadPct, dispatchAssimilation, edgeNode, empireSession.sessionToken, localNode.id, localNode.loadPct, localNode.name, probeEndpointFromBrowser, setShieldOverride],
   );
 
   useEffect(() => {
@@ -1026,6 +1048,12 @@ export function TailscaleEmpireCartridgeView({
         }
         return next;
       });
+      dispatchAssimilation({
+        kind: 'sweep',
+        label: targetId === 'all' ? 'Tailscale Mesh Ping' : `Node Ping · ${targetId}`,
+        xpBase: 20,
+        shieldDelta: 2,
+      });
     } finally {
       setPinging(false);
     }
@@ -1057,12 +1085,18 @@ export function TailscaleEmpireCartridgeView({
         ...prev,
         [localNode.id]: (prev[localNode.id] ?? 0) + 1,
       }));
+      dispatchAssimilation({
+        kind: 'xp',
+        label: 'ICM Walk Test Verified',
+        xpBase: 35,
+        shieldDelta: 4,
+      });
     } catch {
       // Ignore transient network errors
     } finally {
       setIcmWalkBusy(false);
     }
-  }, [localNode.id, onRefresh]);
+  }, [dispatchAssimilation, localNode.id, onRefresh]);
 
   const icm = snapshot.icmWorkspace;
   const agentsFile = icm.files.find((f) => f.path === 'AGENTS.md');
@@ -1445,7 +1479,14 @@ export function TailscaleEmpireCartridgeView({
                 <button
                   key={cart.id}
                   type="button"
-                  onClick={() => onNavigate(targetView)}
+                  onClick={() => {
+                    dispatchAssimilation({
+                      kind: 'xp',
+                      label: `Mounted ${cart.name}`,
+                      xpBase: 25,
+                    });
+                    onNavigate(targetView);
+                  }}
                   className="group p-3.5 text-left border border-white/12 hover:border-cyan-400/55 bg-[#0b1017] hover:bg-[#101824] transition-colors flex flex-col justify-between gap-2.5 cursor-pointer"
                 >
                   <div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ChangeEvent, PointerEvent } from 'react';
 import {
   ArrowRight,
@@ -6,19 +6,24 @@ import {
   ChevronRight,
   Film,
   Fingerprint,
-  GitBranch,
+  LayoutGrid,
   Monitor,
   Plus,
   Server,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import type {
   EmpireTenantDirectoryItem,
   EmpireTenantSession,
+  TenantCmsChannelSlug,
+  TenantCmsCustomField,
+  TenantCmsTemplateMode,
 } from '../shared/types.ts';
 import {
   CAMELOT_CITADEL_INTRO_IMG,
@@ -31,6 +36,7 @@ interface TenantVideoCarouselStageProps {
   directory: EmpireTenantDirectoryItem[];
   gateSecretRequired: boolean;
   onEnterEmpire: (session: EmpireTenantSession) => void;
+  onDirectoryUpdated?: (directory: EmpireTenantDirectoryItem[]) => void;
   onOpenForgeModal: () => void;
   onReplayIntro: () => void;
 }
@@ -41,10 +47,25 @@ const TENANT_ARTWORK_FALLBACKS = [
   KNIGHT_STYLE_PORTRAITS.hyperAnya,
 ];
 
+const CMS_CHANNEL_FILTERS: Array<{ id: 'all' | TenantCmsChannelSlug; label: string }> = [
+  { id: 'all', label: 'All Channels' },
+  { id: 'bare-metal-sovereign', label: 'Bare-Metal Sovereign' },
+  { id: 'cloud-relay', label: 'Cloud Relay Mesh' },
+  { id: 'edge-field', label: 'Edge Field Ops' },
+];
+
+const TEMPLATE_OPTIONS: Array<{ id: 'entry' | TenantCmsTemplateMode; label: string }> = [
+  { id: 'entry', label: 'Channel Default' },
+  { id: 'cinematic-reel', label: 'Cinematic Reel' },
+  { id: 'telemetry-split', label: 'Telemetry Split' },
+  { id: 'compact-matrix', label: 'Compact Matrix' },
+];
+
 export function TenantVideoCarouselStage({
   directory,
   gateSecretRequired,
   onEnterEmpire,
+  onDirectoryUpdated,
   onOpenForgeModal,
   onReplayIntro,
 }: TenantVideoCarouselStageProps) {
@@ -53,7 +74,22 @@ export function TenantVideoCarouselStage({
   const [gateSecret, setGateSecret] = useState('');
   const [busyTenantId, setBusyTenantId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [channelNotice, setChannelNotice] = useState<string | null>(null);
 
+  // ExpressionEngine CMS Channel Filter & Global Layout Override
+  const [activeChannelFilter, setActiveChannelFilter] = useState<'all' | TenantCmsChannelSlug>('all');
+  const [layoutOverride, setLayoutOverride] = useState<'entry' | TenantCmsTemplateMode>('entry');
+
+  // ExpressionEngine Custom Field Editor State
+  const [channelEditorTenantId, setChannelEditorTenantId] = useState<string | null>(null);
+  const [draftSlug, setDraftSlug] = useState<TenantCmsChannelSlug>('bare-metal-sovereign');
+  const [draftTemplate, setDraftTemplate] = useState<TenantCmsTemplateMode>('cinematic-reel');
+  const [draftStatus, setDraftStatus] = useState<'OPEN' | 'FEATURED' | 'MAINTENANCE'>('OPEN');
+  const [draftTagline, setDraftTagline] = useState('');
+  const [draftFields, setDraftFields] = useState<TenantCmsCustomField[]>([]);
+  const [savingChannel, setSavingChannel] = useState(false);
+
+  // Media Video Slot State
   const [tenantVideos, setTenantVideos] = useState<Record<string, string>>(
     () => loadCustomVideoSlots().tenantVideos,
   );
@@ -61,12 +97,22 @@ export function TenantVideoCarouselStage({
   const [videoUrlDraft, setVideoUrlDraft] = useState('');
   const [failedVideos, setFailedVideos] = useState<Record<string, boolean>>({});
 
-  const safeIndex = directory.length > 0 ? Math.min(focusedIndex, directory.length - 1) : 0;
-  const focusedTenant = directory[safeIndex] ?? null;
+  const filteredDirectory = useMemo(() => {
+    if (activeChannelFilter === 'all') return directory;
+    return directory.filter(
+      (item) => (item.cmsChannel?.channelSlug ?? 'bare-metal-sovereign') === activeChannelFilter,
+    );
+  }, [directory, activeChannelFilter]);
+
+  const safeIndex =
+    filteredDirectory.length > 0 ? Math.min(focusedIndex, filteredDirectory.length - 1) : 0;
+  const focusedTenant = filteredDirectory[safeIndex] ?? null;
 
   const shiftFocus = (delta: -1 | 1) => {
-    if (directory.length === 0) return;
-    setFocusedIndex((prev) => (prev + delta + directory.length) % directory.length);
+    if (filteredDirectory.length === 0) return;
+    setFocusedIndex(
+      (prev) => (prev + delta + filteredDirectory.length) % filteredDirectory.length,
+    );
   };
 
   const handleEnterTenant = async (tenant: EmpireTenantDirectoryItem) => {
@@ -94,8 +140,60 @@ export function TenantVideoCarouselStage({
     }
   };
 
+  const openChannelEditor = (tenant: EmpireTenantDirectoryItem) => {
+    const ch = tenant.cmsChannel;
+    setVideoEditorTenantId(null);
+    setChannelEditorTenantId((prev) => (prev === tenant.tenantId ? null : tenant.tenantId));
+    setDraftSlug(ch?.channelSlug ?? 'bare-metal-sovereign');
+    setDraftTemplate(ch?.templateMode ?? 'cinematic-reel');
+    setDraftStatus(ch?.publishStatus ?? 'OPEN');
+    setDraftTagline(ch?.heroTagline ?? tenant.organization);
+    setDraftFields(
+      ch?.customFields?.length
+        ? ch.customFields.map((f) => ({ ...f }))
+        : [
+            { key: 'region', label: 'Cluster Region', value: 'Tailnet Primary' },
+            { key: 'sla', label: 'Mesh Policy', value: tenant.watchtowerStatus },
+          ],
+    );
+  };
+
+  const saveChannelEntry = async (tenantId: string) => {
+    setSavingChannel(true);
+    setError(null);
+    setChannelNotice(null);
+    try {
+      const res = await fetch(`/api/empire/tenants/${encodeURIComponent(tenantId)}/channel`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channelSlug: draftSlug,
+          templateMode: draftTemplate,
+          publishStatus: draftStatus,
+          heroTagline: draftTagline,
+          customFields: draftFields,
+          gateSecret: gateSecretRequired ? gateSecret : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      if (Array.isArray(data.directory) && onDirectoryUpdated) {
+        onDirectoryUpdated(data.directory as EmpireTenantDirectoryItem[]);
+      }
+      setChannelNotice(`Saved channel configuration for ${data.tenant?.name ?? tenantId}.`);
+      setChannelEditorTenantId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save CMS channel entry.');
+    } finally {
+      setSavingChannel(false);
+    }
+  };
+
   const openVideoEditor = (tenantId: string) => {
-    setVideoEditorTenantId(tenantId);
+    setChannelEditorTenantId(null);
+    setVideoEditorTenantId((prev) => (prev === tenantId ? null : tenantId));
     setVideoUrlDraft(tenantVideos[tenantId] ?? '');
   };
 
@@ -181,7 +279,7 @@ export function TenantVideoCarouselStage({
         <div className="hidden md:flex items-center gap-3 text-xs text-neutral-400">
           <span className="text-neutral-500">01 Bio-Auth</span>
           <span aria-hidden="true">/</span>
-          <span className="text-[#d4af37] font-medium">02 Tenant Carousel</span>
+          <span className="text-[#d4af37] font-medium">02 Channel Carousel</span>
           <span aria-hidden="true">/</span>
           <span>03 Empire Hub</span>
           <span aria-hidden="true">/</span>
@@ -208,18 +306,18 @@ export function TenantVideoCarouselStage({
         </div>
       </header>
 
-      {/* Main Carousel Stage */}
+      {/* Main ExpressionEngine Channel Carousel Stage */}
       <main className="relative z-20 flex-1 max-w-7xl w-full mx-auto px-6 sm:px-10 py-8 flex flex-col justify-center space-y-6 animate-page-fade-enter">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1.5">
             <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-[#d4af37]">
-              PWA Shell Authorized · Hardware Node Empires
+              ExpressionEngine Channel Engine · Hardware Node Empires
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-wide">
-              Select Hardware Empire Cluster
+              Select Hardware Empire Channel
             </h1>
             <p className="text-sm text-neutral-400 max-w-2xl">
-              Empires are physical &amp; Tailscale hardware clusters (Cybertronia, Excalibur, S26, Camelot-VPS Hub). Mount an Empire to access your authorized PWA Cartridges including Kickbox Audio and 1VIZION RCRDS.
+              Filter by CMS channel, switch card template layouts, and customize hardware cluster fields before mounting your authorized PWA Cartridges (Kickbox Audio, 1VIZION RCRDS, Sanctum).
             </p>
           </div>
 
@@ -261,26 +359,121 @@ export function TenantVideoCarouselStage({
           </div>
         </div>
 
+        {/* ExpressionEngine Channel Filter Bar + Template Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-white/10 py-3">
+          <div
+            role="group"
+            aria-label="CMS Channel Filter"
+            className="flex flex-wrap items-center gap-1 p-1 bg-[#0b1017] border border-white/12"
+          >
+            {CMS_CHANNEL_FILTERS.map((ch) => {
+              const count =
+                ch.id === 'all'
+                  ? directory.length
+                  : directory.filter(
+                      (item) => (item.cmsChannel?.channelSlug ?? 'bare-metal-sovereign') === ch.id,
+                    ).length;
+              const active = activeChannelFilter === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveChannelFilter(ch.id);
+                    setFocusedIndex(0);
+                  }}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#172131] text-white'
+                      : 'text-neutral-400 hover:text-neutral-200'
+                  }`}
+                >
+                  {ch.label}{' '}
+                  <span className="font-mono text-[10px] text-neutral-500 tabular-nums">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="group"
+            aria-label="CMS Template Layout Mode"
+            className="flex flex-wrap items-center gap-1 p-1 bg-[#0b1017] border border-white/12"
+          >
+            <span className="inline-flex items-center gap-1.5 px-2 text-[11px] font-mono text-neutral-500">
+              <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
+              Template
+            </span>
+            {TEMPLATE_OPTIONS.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => setLayoutOverride(tpl.id)}
+                className={`px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  layoutOverride === tpl.id
+                    ? 'bg-[#d4af37] text-[#080b10] font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {error && (
           <div className="px-4 py-2.5 text-xs bg-rose-950/40 border border-rose-500/40 text-rose-200">
             {error}
           </div>
         )}
 
-        {/* Video-Backed Tenant Cards Grid / Carousel */}
-        {directory.length === 0 ? (
+        {channelNotice && (
+          <div className="px-4 py-2.5 text-xs bg-emerald-950/35 border border-emerald-500/35 text-emerald-200 flex items-center justify-between gap-2">
+            <span>{channelNotice}</span>
+            <button
+              type="button"
+              onClick={() => setChannelNotice(null)}
+              className="text-neutral-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Dynamic Channel Cards Grid */}
+        {filteredDirectory.length === 0 ? (
           <div className="border border-white/12 bg-[#0b1017] p-10 text-center space-y-3">
-            <div className="text-sm text-neutral-300">Loading Tailscale Tenant Directory...</div>
+            <div className="text-sm text-neutral-300">
+              {directory.length === 0
+                ? 'Loading Tailscale Hardware Empire Directory...'
+                : 'No Hardware Empires are assigned to this CMS channel yet.'}
+            </div>
+            {directory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveChannelFilter('all')}
+                className="px-3.5 py-1.5 text-xs font-semibold bg-[#d4af37] text-[#080b10] cursor-pointer"
+              >
+                Show All Channels
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-            {directory.map((tenant, idx) => {
+            {filteredDirectory.map((tenant, idx) => {
               const isFocused = idx === safeIndex;
               const customVideo = tenantVideos[tenant.tenantId];
               const showVideo = Boolean(customVideo && !failedVideos[tenant.tenantId]);
               const fallbackArt =
                 TENANT_ARTWORK_FALLBACKS[idx % TENANT_ARTWORK_FALLBACKS.length];
               const isBusy = busyTenantId === tenant.tenantId;
+              const cms = tenant.cmsChannel;
+              const effectiveTemplate: TenantCmsTemplateMode =
+                layoutOverride === 'entry'
+                  ? cms?.templateMode ?? 'cinematic-reel'
+                  : layoutOverride;
 
               return (
                 <div key={tenant.tenantId} className="empire-card-stage flex flex-col">
@@ -303,8 +496,16 @@ export function TenantVideoCarouselStage({
                         : 'border-white/12 hover:border-white/30 bg-[#090e15]'
                     }`}
                   >
-                    {/* Top 16:9 Video / Animated Artwork Canvas */}
-                    <div className="relative h-52 w-full overflow-hidden border-b border-white/10 bg-[#06080d]">
+                    {/* Top Media / Template Canvas */}
+                    <div
+                      className={`relative w-full overflow-hidden border-b border-white/10 bg-[#06080d] ${
+                        effectiveTemplate === 'compact-matrix'
+                          ? 'h-32'
+                          : effectiveTemplate === 'telemetry-split'
+                            ? 'h-40'
+                            : 'h-52'
+                      }`}
+                    >
                       {showVideo ? (
                         <video
                           key={customVideo}
@@ -326,32 +527,224 @@ export function TenantVideoCarouselStage({
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                         />
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#090e15] via-[#090e15]/35 to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#090e15] via-[#090e15]/45 to-transparent" />
                       <div className="absolute inset-0 camelot-scanlines opacity-40 pointer-events-none" />
 
-                      {/* Video Slot Trigger */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openVideoEditor(tenant.tenantId);
-                        }}
-                        className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium bg-[#06080d]/85 hover:bg-[#0d1420] text-neutral-200 border border-white/15 cursor-pointer"
-                      >
-                        <Film className="w-3 h-3 text-[#d4af37]" />
-                        {showVideo ? 'Change Video' : 'Attach Video'}
-                      </button>
+                      {/* Media + CMS Channel Controls */}
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openChannelEditor(tenant);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                            channelEditorTenantId === tenant.tenantId
+                              ? 'bg-[#d4af37] text-[#080b10] border-[#d4af37]'
+                              : 'bg-[#06080d]/85 hover:bg-[#0d1420] text-cyan-200 border-white/15'
+                          }`}
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
+                          Edit Fields
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openVideoEditor(tenant.tenantId);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[#06080d]/85 hover:bg-[#0d1420] text-neutral-200 border border-white/15 cursor-pointer"
+                        >
+                          <Film className="w-3 h-3 text-[#d4af37]" />
+                          {showVideo ? 'Video' : 'Attach Video'}
+                        </button>
+                      </div>
 
-                      {/* Bottom Overlay Title */}
+                      {/* Channel Metadata Text + Title (Zero Pill Discipline) */}
                       <div className="absolute bottom-3 left-4 right-4">
-                        <div className="font-mono text-[10px] text-cyan-300 truncate">
-                          {tenant.tailnetDomain}
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-cyan-300">
+                          <span>{cms?.channelTitle ?? 'Hardware Channel'}</span>
+                          <span className="text-neutral-500" aria-hidden="true">·</span>
+                          <span
+                            className={
+                              cms?.publishStatus === 'FEATURED'
+                                ? 'text-[#d4af37]'
+                                : cms?.publishStatus === 'MAINTENANCE'
+                                  ? 'text-amber-300'
+                                  : 'text-emerald-400'
+                            }
+                          >
+                            {cms?.publishStatus ?? 'OPEN'}
+                          </span>
+                          <span className="text-neutral-500" aria-hidden="true">·</span>
+                          <span className="text-neutral-300 truncate">{tenant.tailnetDomain}</span>
                         </div>
                         <h2 className="font-display text-xl font-semibold text-white tracking-wide truncate mt-0.5">
                           {tenant.name}
                         </h2>
                       </div>
                     </div>
+
+                    {/* Inline ExpressionEngine Channel & Custom Fields Editor */}
+                    {channelEditorTenantId === tenant.tenantId && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="p-4 bg-[#06090f] border-b border-cyan-500/35 space-y-3"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-cyan-300">
+                            ExpressionEngine Channel Entry
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setChannelEditorTenantId(null)}
+                            className="text-neutral-400 hover:text-white cursor-pointer"
+                            aria-label="Close channel editor"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="space-y-1 text-[10px] text-neutral-400">
+                            <span>Channel</span>
+                            <select
+                              value={draftSlug}
+                              onChange={(e) =>
+                                setDraftSlug(e.target.value as TenantCmsChannelSlug)
+                              }
+                              className="w-full px-2 py-1.5 text-[11px] bg-[#0d1420] border border-white/15 text-white focus:border-cyan-400 focus:outline-none"
+                            >
+                              <option value="bare-metal-sovereign">Bare-Metal</option>
+                              <option value="cloud-relay">Cloud Relay</option>
+                              <option value="edge-field">Edge Field</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-[10px] text-neutral-400">
+                            <span>Template</span>
+                            <select
+                              value={draftTemplate}
+                              onChange={(e) =>
+                                setDraftTemplate(e.target.value as TenantCmsTemplateMode)
+                              }
+                              className="w-full px-2 py-1.5 text-[11px] bg-[#0d1420] border border-white/15 text-white focus:border-cyan-400 focus:outline-none"
+                            >
+                              <option value="cinematic-reel">Cinematic Reel</option>
+                              <option value="telemetry-split">Telemetry Split</option>
+                              <option value="compact-matrix">Compact Matrix</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-[10px] text-neutral-400">
+                            <span>Status</span>
+                            <select
+                              value={draftStatus}
+                              onChange={(e) =>
+                                setDraftStatus(
+                                  e.target.value as 'OPEN' | 'FEATURED' | 'MAINTENANCE',
+                                )
+                              }
+                              className="w-full px-2 py-1.5 text-[11px] bg-[#0d1420] border border-white/15 text-white focus:border-cyan-400 focus:outline-none"
+                            >
+                              <option value="OPEN">OPEN</option>
+                              <option value="FEATURED">FEATURED</option>
+                              <option value="MAINTENANCE">MAINTENANCE</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <label className="block space-y-1 text-[10px] text-neutral-400">
+                          <span>Entry Summary</span>
+                          <input
+                            type="text"
+                            value={draftTagline}
+                            onChange={(e) => setDraftTagline(e.target.value)}
+                            className="w-full px-2.5 py-1.5 text-[11px] bg-[#0d1420] border border-white/15 text-white focus:border-cyan-400 focus:outline-none"
+                          />
+                        </label>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] text-neutral-400">
+                            <span>Custom Fields ({draftFields.length}/6)</span>
+                            {draftFields.length < 6 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftFields((prev) => [
+                                    ...prev,
+                                    {
+                                      key: `field-${prev.length + 1}`,
+                                      label: 'Custom Key',
+                                      value: 'Configured',
+                                    },
+                                  ])
+                                }
+                                className="text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                              >
+                                + Add Field
+                              </button>
+                            )}
+                          </div>
+                          {draftFields.map((field, fIdx) => (
+                            <div key={`${field.key}-${fIdx}`} className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={field.label}
+                                onChange={(e) =>
+                                  setDraftFields((prev) =>
+                                    prev.map((item, i) =>
+                                      i === fIdx ? { ...item, label: e.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                placeholder="Field Label"
+                                className="w-28 px-2 py-1 text-[11px] bg-[#0d1420] border border-white/15 text-neutral-300 focus:border-cyan-400 focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={field.value}
+                                onChange={(e) =>
+                                  setDraftFields((prev) =>
+                                    prev.map((item, i) =>
+                                      i === fIdx ? { ...item, value: e.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                placeholder="Field Value"
+                                className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-[#0d1420] border border-white/15 text-white focus:border-cyan-400 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftFields((prev) => prev.filter((_, i) => i !== fIdx))
+                                }
+                                aria-label="Remove custom field"
+                                className="p-1 text-neutral-500 hover:text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setChannelEditorTenantId(null)}
+                            className="px-2.5 py-1.5 text-[11px] text-neutral-300 hover:text-white border border-white/12 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingChannel}
+                            onClick={() => void saveChannelEntry(tenant.tenantId)}
+                            className="px-3 py-1.5 text-[11px] font-semibold bg-cyan-400 hover:bg-cyan-300 text-[#080b10] cursor-pointer disabled:opacity-50"
+                          >
+                            {savingChannel ? 'Saving…' : 'Save Entry'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Inline Video Slot Editor Popover */}
                     {videoEditorTenantId === tenant.tenantId && (
@@ -360,7 +753,7 @@ export function TenantVideoCarouselStage({
                         className="p-3.5 bg-[#06080d] border-b border-[#d4af37]/35 space-y-2.5"
                       >
                         <div className="flex items-center justify-between text-[11px] text-neutral-300">
-                          <span className="font-medium">Tenant Reel Video (MP4 / WebM)</span>
+                          <span className="font-medium">Channel Reel Video (MP4 / WebM)</span>
                           <button
                             type="button"
                             onClick={() => setVideoEditorTenantId(null)}
@@ -398,14 +791,44 @@ export function TenantVideoCarouselStage({
                       </div>
                     )}
 
-                    {/* Hardware Cluster Nodes Breakdown */}
+                    {/* Body Rendering Driven by Effective CMS Template Layout */}
                     <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                       <div className="space-y-3">
-                        <div className="text-xs text-neutral-400 truncate">
-                          {tenant.organization}
-                        </div>
+                        <p className="text-xs text-neutral-400 leading-relaxed line-clamp-2">
+                          {cms?.heroTagline ?? tenant.organization}
+                        </p>
 
-                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10 text-[11px]">
+                        {/* Dynamic ExpressionEngine Custom Fields Grid */}
+                        {cms?.customFields && cms.customFields.length > 0 && (
+                          <div
+                            className={`pt-2.5 border-t border-white/10 ${
+                              effectiveTemplate === 'telemetry-split'
+                                ? 'grid grid-cols-1 gap-1.5'
+                                : 'grid grid-cols-2 gap-x-3 gap-y-2'
+                            }`}
+                          >
+                            {cms.customFields.map((field) => (
+                              <div
+                                key={field.key}
+                                className={
+                                  effectiveTemplate === 'telemetry-split'
+                                    ? 'flex items-center justify-between gap-2 text-[11px]'
+                                    : 'min-w-0 space-y-0.5 text-[11px]'
+                                }
+                              >
+                                <span className="font-mono text-[10px] text-neutral-500 truncate block">
+                                  {field.label}
+                                </span>
+                                <span className="text-neutral-200 font-medium truncate block">
+                                  {field.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* 4-Node Hardware Fabric Breakdown */}
+                        <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-white/10 text-[11px]">
                           <div className="space-y-0.5 min-w-0">
                             <div className="flex items-center gap-1 text-[#d4af37] font-mono text-[9px] uppercase">
                               <Monitor className="w-3 h-3 shrink-0" />
@@ -480,9 +903,11 @@ export function TenantVideoCarouselStage({
       </main>
 
       <footer className="relative z-20 px-6 sm:px-10 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-500">
-        <span>Authorized PWA Cartridges (Kickbox Audio · 1VIZION RCRDS · Google Drive · Knight Sanctum) mount automatically inside your Hardware Empire</span>
+        <span>
+          Authorized PWA Cartridges (Kickbox Audio · 1VIZION RCRDS · Google Drive · Knight Sanctum) mount automatically inside your Hardware Empire
+        </span>
         <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
-          {directory.length} Hardware Empires
+          {filteredDirectory.length} / {directory.length} Channel Entries
         </span>
       </footer>
     </div>

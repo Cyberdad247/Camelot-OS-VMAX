@@ -1274,6 +1274,24 @@ export const INITIAL_CARTRIDGES: CartridgeMetadata[] = [
     capabilities: ['UPC/ISRC Binding', '3000×3000 Art Audit', 'Release Ledger Seal'],
     targetView: 'vault',
   },
+  {
+    id: 'agent-video-toolkit',
+    code: 'CART-VIDEO-07',
+    kind: 'enterprise',
+    worldTreeLevel: 'L4',
+    name: 'Agent Video Toolkit',
+    enterprise: 'Digital Samba · Camelot Media',
+    tagline: 'Remotion-Style Multi-Scene Composer, TTS & WebM Export',
+    category: 'Programmatic Video Engine',
+    riskTier: 'L4',
+    status: 'LOCKED',
+    version: '1.2.0',
+    ramFootprintMb: 112,
+    description:
+      'Vault-guarded programmatic video production studio compiling multi-scene storyboards, brand overlays, transitions, Gemini TTS narration with soundtrack ducking, and WebM exports.',
+    capabilities: ['Storyboard Compiler', 'Brand & Transition Layers', 'Voice Ducking & WebM'],
+    targetView: 'agent-video',
+  },
 ];
 
 export const INITIAL_GUILD_CONTRACTS: GuildContract[] = [
@@ -1800,6 +1818,7 @@ export const ALL_WORKSPACE_SECTIONS: WorkspaceSectionId[] = [
   'portfolio',
   'forge',
   'media',
+  'agent-video',
   'citadel3d',
   'shell',
   'worldtree',
