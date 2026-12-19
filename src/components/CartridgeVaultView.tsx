@@ -20,6 +20,7 @@ import type {
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
 import { FindSkillsDiscoveryPanel } from './FindSkillsDiscoveryPanel.tsx';
+import { WORLD_TREE_SANCTUM_IMG } from '../assets/camelotMediaAssets.ts';
 
 interface CartridgeVaultViewProps {
   snapshot: EcosystemSnapshot;
@@ -108,6 +109,7 @@ export function CartridgeVaultView({
     <div className="space-y-8">
       <WorkspaceHeaderBanner
         compact
+        backgroundImage={WORLD_TREE_SANCTUM_IMG}
         kicker="Invisioned Marketing · Cartridge Vault & Guild Board"
         title="Sovereign Cartridge Host & Guild Contracts"
         description="Mount isolated enterprise cartridges within the 4 GB RAM ceiling and seal governed guild service contracts behind Excalibur Bio-Auth."

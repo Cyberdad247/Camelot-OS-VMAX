@@ -29,6 +29,11 @@ import { MerlinsForgePanel } from './MerlinsForgePanel.tsx';
 import { ArtexEnginePanel } from './ArtexEnginePanel.tsx';
 import { WorldTreeCloudBrainPanel } from './WorldTreeCloudBrainPanel.tsx';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import {
+  CASTLE_GREAT_HALL_IMG,
+  WATCHTOWER_RAMPART_IMG,
+  WORLD_TREE_SANCTUM_IMG,
+} from '../assets/camelotMediaAssets.ts';
 
 export type ExcaliburCommandMode =
   | 'defense_grid'
@@ -308,6 +313,13 @@ export function ExcaliburView({
       {/* Excalibur Command Center Header & Exclusive Mode Switcher */}
       <WorkspaceHeaderBanner
         compact
+        backgroundImage={
+          commandMode === 'world_tree_brain'
+            ? WORLD_TREE_SANCTUM_IMG
+            : commandMode === 'defense_grid'
+              ? WATCHTOWER_RAMPART_IMG
+              : CASTLE_GREAT_HALL_IMG
+        }
         kicker="Invisioned Marketing · Excalibur Command Center"
         title={
           commandMode === 'defense_grid'

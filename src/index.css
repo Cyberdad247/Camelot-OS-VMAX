@@ -43,7 +43,29 @@ body {
   background-color: var(--obsidian);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  letter-spacing: 0.01em;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.36);
 }
 
 .font-display {
@@ -58,6 +80,39 @@ body {
 .glass-panel {
   background: var(--glass-bg);
   border: 1px solid var(--border-color);
+}
+
+/* Apple Human Interface Guidelines — Dark Vibrancy, Specular Edge & Tactile Physics */
+.apple-vibrancy {
+  background: rgba(10, 15, 23, 0.72);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.apple-vibrancy-strong {
+  background: rgba(8, 12, 20, 0.80);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 24px 64px rgba(0, 0, 0, 0.62);
+}
+
+.apple-specular {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.apple-press {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.apple-press:active {
+  transform: scale(0.982);
 }
 
 .glow-border {
@@ -480,6 +535,211 @@ body {
 
 .empire-ping-ring {
   animation: empire-ping-sweep 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Full-Page Sword & Stone Hotspot CSS Rune Bursts & Portal Surge */
+@keyframes rune-shockwave-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.18) rotate(0deg);
+    opacity: 0.96;
+  }
+  55% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.25) rotate(52deg);
+    opacity: 0;
+  }
+}
+
+@keyframes rune-shockwave-inner {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65) rotate(-75deg);
+    opacity: 0;
+  }
+}
+
+@keyframes excalibur-beam-rise {
+  0% {
+    transform: translate(-50%, -42%) scaleY(0.22);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -62%) scaleY(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes banner-gold-sweep {
+  0% {
+    transform: translateX(-145%) skewX(-18deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(185%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes portal-surge-flash {
+  0% {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
+@keyframes transition-video-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.rune-burst-outer {
+  animation: rune-shockwave-expand 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.rune-burst-inner {
+  animation: rune-shockwave-inner 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.excalibur-beam-burst {
+  animation: excalibur-beam-rise 840ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.banner-sweep-flash {
+  animation: banner-gold-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.portal-surge-burst {
+  animation: portal-surge-flash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cinematic-video-enter {
+  animation: transition-video-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Tenant ID 3D Rotating Heraldic CSS Sigil Medallions & Center Pedestal */
+.sigil-pedestal-stage {
+  perspective: 1450px;
+}
+
+.sigil-medallion-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(var(--srx, 0deg))
+    rotateY(var(--sry, 0deg))
+    translateZ(var(--stz, 0px))
+    scale(var(--ssc, 1));
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.sigil-medallion-3d[data-tilting='true'] {
+  transition: transform 75ms linear;
+}
+
+.sigil-medallion-3d[data-active='true']:not([data-tilting='true']) {
+  animation: sigil-levitate-3d 6.4s ease-in-out infinite;
+}
+
+.sigil-layer-back {
+  transform: translateZ(-10px);
+}
+
+.sigil-layer-mid {
+  transform: translateZ(14px);
+}
+
+.sigil-layer-crest {
+  transform: translateZ(28px);
+}
+
+.sigil-ring-cw {
+  animation: bio-ring-spin 26s linear infinite;
+  will-change: transform;
+}
+
+.sigil-ring-ccw {
+  animation: bio-ring-spin-rev 17s linear infinite;
+  will-change: transform;
+}
+
+.sigil-ring-slow {
+  animation: bio-ring-spin 42s linear infinite;
+  will-change: transform;
+}
+
+.sigil-pedestal-ring {
+  animation: pedestal-glow-pulse 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.sigil-sheen-bar {
+  animation: sigil-sheen-sweep 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes sigil-levitate-3d {
+  0%,
+  100% {
+    transform: rotateX(4deg) rotateY(-7deg) translateY(0px) translateZ(12px);
+  }
+  50% {
+    transform: rotateX(-3deg) rotateY(7deg) translateY(-8px) translateZ(22px);
+  }
+}
+
+@keyframes pedestal-glow-pulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.58;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.95;
+  }
+}
+
+@keyframes sigil-sheen-sweep {
+  0%,
+  65% {
+    transform: translateX(-160%) rotate(24deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translateX(180%) rotate(24deg);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

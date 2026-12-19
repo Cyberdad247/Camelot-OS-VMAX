@@ -10,6 +10,7 @@ import {
   GitBranch,
   HardDrive,
   KeyRound,
+  Layers,
   Monitor,
   Radio,
   RefreshCw,
@@ -21,18 +22,24 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type {
+  Auth2OperatorSession,
   EcosystemSnapshot,
   EmpireNodeDiagnosticSweep,
   EmpireNodeEndpoint,
   EmpireTelemetrySampleResponse,
+  EmpireTenantProfile,
   EmpireTenantSession,
   WorkspaceSectionId,
 } from '../shared/types.ts';
-import { CAMELOT_FIVE_PILLARS } from '../assets/camelotMediaAssets.ts';
+import {
+  CAMELOT_FIVE_PILLARS,
+  resolveEmpireRealmArtwork,
+} from '../assets/camelotMediaAssets.ts';
 import {
   EmpireNodeTelemetryGraphs,
   type EmpireTelemetryTimelinePoint,
 } from './EmpireNodeTelemetryGraphs.tsx';
+import { ExpressionEngineTenantProfilePanel } from './ExpressionEngineTenantProfilePanel.tsx';
 import { useAssimilationHud } from '../context/AssimilationHudContext.tsx';
 
 interface LocalNodeIcmMiniProps {
@@ -83,10 +90,12 @@ interface S26MiniTelemetryProps {
 interface TailscaleEmpireCartridgeViewProps {
   snapshot: EcosystemSnapshot;
   empireSession: EmpireTenantSession;
+  auth2Session?: Auth2OperatorSession | null;
   selectedNodeId: string;
   onSelectNode: (nodeId: string) => void;
   onNavigate: (view: WorkspaceSectionId) => void;
   onOpenTenantLogin: () => void;
+  onTenantUpdated?: (tenant: EmpireTenantProfile) => void;
   onRefresh?: () => Promise<void>;
   icmHub?: ReactNode;
 }
@@ -679,10 +688,12 @@ function EmpireNodeCard3D({
 export function TailscaleEmpireCartridgeView({
   snapshot,
   empireSession,
+  auth2Session,
   selectedNodeId,
   onSelectNode,
   onNavigate,
   onOpenTenantLogin,
+  onTenantUpdated,
   onRefresh,
   icmHub,
 }: TailscaleEmpireCartridgeViewProps) {
@@ -702,8 +713,9 @@ export function TailscaleEmpireCartridgeView({
   const [embedOpenNodeId, setEmbedOpenNodeId] = useState<string | null>(null);
   const [embedReloadKey, setEmbedReloadKey] = useState(0);
 
-  // Cybertronia Local OS Node ICM File-Sharing Mini State
+  // Cybertronia Local OS Node ICM File-Sharing Mini State + ExpressionEngine Profile CMS Drawer
   const [icmDrawerOpen, setIcmDrawerOpen] = useState<boolean>(false);
+  const [eePanelOpen, setEePanelOpen] = useState<boolean>(false);
   const [icmWalkBusy, setIcmWalkBusy] = useState<boolean>(false);
 
   // S26 Edge Mini Telemetry State (integrated directly inside S26 card only)
@@ -1129,52 +1141,92 @@ export function TailscaleEmpireCartridgeView({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#d4af37]">
-            PWA Shell Authorized · Hardware Empire ({tenant.tailnetDomain})
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-wide mt-1">
-            {tenant.name} — Hardware Cluster
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-neutral-400 tabular-nums">
-            <span>{nodes.map((n) => n.name).join(' · ')}</span>
-            <span className="text-white/15">|</span>
-            <span>
-              Local Mirror: http://{localNode.tailscaleIp}:{tenant.hypervisorRuntime.pwaMirrorPort}
-            </span>
-            <span className="text-white/15">|</span>
-            <span>Epoch {snapshot.hub.authorityEpoch}</span>
-          </div>
-        </div>
+      <header className="relative overflow-hidden border border-white/12 bg-[#0a0e16]">
+        <img
+          src={resolveEmpireRealmArtwork(tenant.cmsChannel?.channelSlug, tenant.tenantId)}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-45 select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070a10]/95 via-[#070a10]/78 to-[#070a10]/45"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070a10]/92 via-transparent to-[#070a10]/30"
+        />
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-          <button
-            type="button"
-            disabled={pinging}
-            onClick={() => void handlePing('all')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#101722] hover:bg-[#162030] text-neutral-100 border border-white/15 hover:border-[#d4af37]/50 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
-          >
-            <Radio className="w-3.5 h-3.5 text-[#d4af37]" />
-            {pinging ? 'Pinging…' : 'Ping Mesh'}
-          </button>
-          <button
-            type="button"
-            onClick={onOpenTenantLogin}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#101722] hover:bg-[#162030] text-neutral-100 border border-white/15 hover:border-cyan-400/50 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-cyan-300" />
-            Hardware Empires
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('knights')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            Enter Knight Sanctum
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
+        <div className="relative z-10 p-5 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#d4af37]">
+              Bifrost Bridge Locked · {tenant.tenantId} ({tenant.tailnetDomain})
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-wide mt-1">
+              {tenant.name} — Hardware Cluster
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-neutral-300 tabular-nums">
+              <span>{nodes.map((n) => n.name).join(' · ')}</span>
+              <span className="text-white/20">|</span>
+              <span>
+                Local Mirror: http://{localNode.tailscaleIp}:{tenant.hypervisorRuntime.pwaMirrorPort}
+              </span>
+              <span className="text-white/20">|</span>
+              <span>Epoch {snapshot.hub.authorityEpoch}</span>
+              {auth2Session && (
+                <>
+                  <span className="text-white/20">|</span>
+                  <span className="text-cyan-300">
+                    Operator: {auth2Session.operator.displayName} ({auth2Session.provider})
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+            {tenant.expressionEngine && (
+              <button
+                type="button"
+                onClick={() => setEePanelOpen((open) => !open)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  eePanelOpen
+                    ? 'bg-[#d4af37]/25 border-[#d4af37] text-[#f3d46d]'
+                    : 'bg-[#0b111c]/88 hover:bg-[#141e2e] text-neutral-100 border-white/18 hover:border-[#d4af37]/50'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 text-[#d4af37]" />
+                {eePanelOpen ? 'Hide Profile CMS' : 'Profile CMS'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={pinging}
+              onClick={() => void handlePing('all')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0b111c]/88 hover:bg-[#141e2e] text-neutral-100 border border-white/18 hover:border-[#d4af37]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <Radio className="w-3.5 h-3.5 text-[#d4af37]" />
+              {pinging ? 'Pinging…' : 'Ping Mesh'}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenTenantLogin}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0b111c]/88 hover:bg-[#141e2e] text-neutral-100 border border-white/18 hover:border-cyan-400/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-cyan-300" />
+              Switch Empire
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('knights')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Enter Knight Sanctum
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1514,6 +1566,52 @@ export function TailscaleEmpireCartridgeView({
         </div>
       </section>
 
+      {/* ExpressionEngine Tenant Profile CMS Section (Empire Deck) */}
+      {tenant.expressionEngine && (
+        <section aria-label="ExpressionEngine Tenant Profile CMS" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-white/12 bg-[#0b1017] px-4 py-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#d4af37]">
+                ExpressionEngine Tenant Profile CMS · {tenant.expressionEngine.entryId}
+              </div>
+              <div className="text-xs text-neutral-300 truncate">
+                {tenant.expressionEngine.siteName} · {tenant.expressionEngine.channelTitle} ·{' '}
+                {tenant.expressionEngine.customFields.length} Custom Fields ·{' '}
+                {tenant.expressionEngine.memberGroups.length} Role Groups
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEePanelOpen((open) => !open)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#d4af37]/45 bg-[#101824] hover:bg-[#172335] text-[#d4af37] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              {eePanelOpen ? 'Collapse Profile Editor' : 'Manage Tenant Profile CMS'}
+            </button>
+          </div>
+
+          {eePanelOpen && (
+            <ExpressionEngineTenantProfilePanel
+              key={tenant.tenantId}
+              tenantId={tenant.tenantId}
+              tenantName={tenant.name}
+              tailnetDomain={tenant.tailnetDomain}
+              sessionToken={empireSession.sessionToken}
+              initialProfile={tenant.expressionEngine}
+              auth2Session={auth2Session}
+              onSaved={(updatedTenant) => {
+                if (onTenantUpdated) onTenantUpdated(updatedTenant);
+                if (onRefresh) void onRefresh();
+              }}
+              onPortfolioSynced={() => {
+                if (onRefresh) void onRefresh();
+              }}
+              onOpenPortfolio={() => onNavigate('portfolio')}
+            />
+          )}
+        </section>
+      )}
+
       {/* Unified Camelot-Ecosystem 5-Pillar Architecture Deck */}
       <section aria-label="Camelot Ecosystem Five-Pillar Deck" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1535,28 +1633,44 @@ export function TailscaleEmpireCartridgeView({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {CAMELOT_FIVE_PILLARS.map((pillar) => (
             <button
               key={pillar.id}
               type="button"
               onClick={() => onNavigate(pillar.primaryView)}
-              className="group p-3.5 text-left border border-white/10 hover:border-[#d4af37]/50 bg-[#0b1017] hover:bg-[#101824] transition-colors flex flex-col justify-between gap-3 cursor-pointer"
+              className="group overflow-hidden text-left border border-white/10 hover:border-[#d4af37]/55 bg-[#0b1017] hover:bg-[#101824] transition-colors flex flex-col justify-between cursor-pointer"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
-                  <span style={{ color: pillar.accentHex }}>{pillar.code} · {pillar.id.replace(/^\d+_/, '')}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-neutral-500 group-hover:text-white transition-colors" />
+              <div className="relative h-24 w-full overflow-hidden border-b border-white/10 bg-[#060910]">
+                <img
+                  src={pillar.artworkUrl}
+                  alt={`${pillar.name} Camelot chamber`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b1017] via-[#0b1017]/35 to-transparent"
+                />
+                <div className="absolute inset-x-3 bottom-2 flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+                  <span style={{ color: pillar.accentHex }}>
+                    {pillar.code} · {pillar.id.replace(/^\d+_/, '')}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-neutral-300 group-hover:text-white transition-colors" />
                 </div>
-                <div className="font-display text-sm font-semibold text-white mt-1.5">
-                  {pillar.name}
-                </div>
-                <p className="text-[11px] text-neutral-400 mt-1 leading-relaxed">
-                  {pillar.subtitle}
-                </p>
               </div>
-              <div className="pt-2 border-t border-white/8 font-mono text-[10px] text-neutral-500 truncate">
-                {pillar.modules.join(' · ')}
+              <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="font-display text-sm font-semibold text-white">
+                    {pillar.name}
+                  </div>
+                  <p className="text-[11px] text-neutral-400 mt-1 leading-relaxed">
+                    {pillar.subtitle}
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-white/8 font-mono text-[10px] text-neutral-500 truncate">
+                  {pillar.modules.join(' · ')}
+                </div>
               </div>
             </button>
           ))}

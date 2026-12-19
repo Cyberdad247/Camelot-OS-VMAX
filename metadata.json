@@ -3,7 +3,8 @@
   "description": "Sovereign Kernel API, Merlin_Omega Intent Compiler, Ouroboros Memory Vault, and Anya_Omega Neural Interface for Camelot OS.",
   "requestFramePermissions": [
     "microphone",
-    "geolocation"
+    "geolocation",
+    "camera"
   ],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -161,6 +161,94 @@ function buildTenantLevels(
   const defaults: Record<WorldTreeLevelId, WorldTreeRepository[]> = {
     L7: [
       {
+        id: `repo-${tenantSlug}-nblm-skills`,
+        slug: `${tenantSlug}/notebooklm-skills-notebook`,
+        name: 'NotebookLM Skills Notebook',
+        description:
+          'Curated NotebookLM Skills Notebook containing Grill With Me, Apple Design HIG Craft, Camelot-OS UI Audit Baseline, and imported Drive or pasted skill cartridges.',
+        origin: 'notebooklm',
+        branch: 'main',
+        branches: ['main', 'apple-hig', 'grill-verdicts'],
+        commitHash: baseCommit('L7-skills'),
+        syncState: isolationPolicy === 'AIR_GAPPED' ? 'FENCED' : 'SYNCED',
+        notebookRef: `nblm://${tenantSlug}/skills-notebook`,
+        updatedAt: ts,
+        files: [
+          {
+            id: `f-${tenantSlug}-skill-grill-me`,
+            path: 'skills/grill-me.md',
+            title: 'Grill With Me — Adversarial Design Interview Skill',
+            kind: 'notebook',
+            language: 'markdown',
+            sizeBytes: 1294,
+            updatedAt: ts,
+            content: `# Grill With Me — Adversarial Design & Architecture Interview Skill
+
+## Prime Objective
+Relentlessly interview the product owner about a feature, interface, or architectural plan until every ambiguity is resolved and a crisp, testable decision tree is reached.
+
+## Operating Protocol
+1. **Walk Every Branch**: Map the hidden decision tree—user flow, edge states, information hierarchy, security/auth posture, responsive ergonomics, and failure modes.
+2. **One Sharp Question Per Turn**: Never dump a wall of 10 generic questions. Ask the single highest-leverage question that unlocks downstream decisions.
+3. **Provide a Recommended Answer**: Always offer 2–3 concrete, opinionated options and explicitly mark the strongest recommendation with a concise rationale.
+4. **Challenge Weak Assumptions**: If a design feels crowded, redundant, or fragile, name the exact friction point directly and ask whether to cut, merge, or elevate it.
+5. **Explore the Codebase First**: Ground every question in the real live screens and constraints rather than abstract theory.
+6. **Compile the Verdict**: Once branches resolve, synthesize a concise **Decision Tree Verdict** listing confirmed choices, deferred trade-offs, and exact next actions.`,
+          },
+          {
+            id: `f-${tenantSlug}-skill-apple-design`,
+            path: 'skills/apple-design.md',
+            title: 'Apple Design Skill — Human Interface Guidelines Craft',
+            kind: 'notebook',
+            language: 'markdown',
+            sizeBytes: 1580,
+            updatedAt: ts,
+            content: `# Apple Design Skill — Human Interface Guidelines (HIG) Craft
+
+## Three Foundational Pillars
+- **Clarity**: Text is legible at every size, icons are precise and lucid, adornments are subtle and purposeful, and visual hierarchy immediately reveals what matters most.
+- **Deference**: Fluid motion and a quiet, translucent interface help people understand and interact with content without ever competing with it. Full-screen imagery and primary workflows lead; chrome steps back.
+- **Depth**: Distinct translucent visual layers, hairline specular borders, and realistic motion convey spatial hierarchy and make transitions feel physically grounded.
+
+## Dark Vibrancy & Material Craft
+- **Translucent Vibrancy Surfaces**: Use rich dark frosted glass (\`backdrop-filter: saturate(180%) blur(24px)\`) paired with translucent obsidian fills (\`rgba(12, 17, 26, 0.74)\`).
+- **Specular Hairline Edges**: Replace heavy solid frames with \`1px\` translucent hairlines (\`rgba(255, 255, 255, 0.10)\`) and subtle top-edge light catch (\`inset 0 1px 0 rgba(255, 255, 255, 0.09)\`).
+- **Continuous Squircle Geometry**: Favor smooth continuous corner radii (\`12px–18px\` on sheets and cards, \`8px–10px\` on controls and segmented tracks) over harsh 0px boxes.
+- **Single-Elevation Discipline**: Never nest bordered cards inside bordered cards; separate regions with quiet hairline dividers and generous whitespace.
+
+## Typography, Ergonomics & Spring Motion
+- **Optical Rendering**: Antialiased typography, balanced display headlines (\`text-wrap: balance\`), strict \`tabular-nums\` on every numeric metric or timestamp, and calm line-heights (\`1.55–1.65\`).
+- **Segmented Controls & Touch Targets**: Minimum \`36px–44px\` interactive hit targets, clear active states, and tactile spring press (\`active:scale-[0.985]\`).
+- **Spring Deceleration**: Smooth GPU-composited easing (\`cubic-bezier(0.22, 1, 0.36, 1)\`), zero jitter, and full \`prefers-reduced-motion\` compliance.`,
+          },
+          {
+            id: `f-${tenantSlug}-skill-camelot-audit`,
+            path: 'skills/camelot-ui-audit.md',
+            title: 'Camelot-OS Full-Screen UI Critique Baseline',
+            kind: 'notebook',
+            language: 'markdown',
+            sizeBytes: 1218,
+            updatedAt: ts,
+            content: `# Camelot-OS Full-Screen UI Critique Baseline
+
+## Three-Stage Operator Journey
+1. **Stage 1 — Sword & Stone Full-Screen Gate**:
+   - Edge-to-edge full-screen cinematic canvas with 6 selectable realm backdrops, interactive hotspot triggers, CSS rune bursts, floating Username & Password Credentials Table + Operator Registry, Google Sign-In, Phone QR Face-ID, and bottom-left Gate Context HUD.
+   - Approved authentication launches a 420ms portal surge into the full-screen MP4 transition video with a subtle corner Skip Intro overlay.
+2. **Stage 2 — Bifrost Bridge 3D Heraldic Sigil Carousel**:
+   - Full-screen empire backdrop framing 3D rotating heraldic medallions over an illuminated center pedestal, ExpressionEngine channel filters, Profile CMS drawer, and Bifrost Context Strip.
+   - Locking a Tenant ID routes directly into the Camelot Castle workspace.
+3. **Stage 3 — Camelot Castle Full-Screen Workspace**:
+   - Edge-to-edge workspace with collapsible navigation rail, Full Screen toggle, live Sovereign Context Ribbon, 5 Camelot Pillars, and the World Tree Library + NotebookLM Skills Studio.
+
+## Active Critique Focus Areas
+- Reducing visual chrome competition around full-screen cinematic artwork (Deference).
+- Replacing rigid flat dark boxes with cohesive Apple dark vibrancy, continuous radii, and hairline specular edges (Depth).
+- Tightening information density and control rhythm inside floating tables, headers, and multi-pane studios (Clarity).`,
+          },
+        ],
+      },
+      {
         id: `repo-${tenantSlug}-nblm-crown`,
         slug: `${tenantSlug}/gemini-notebooklm-crown`,
         name: `${tenantName} NotebookLM Synthesis Crown`,
@@ -2252,6 +2340,377 @@ export function registerWorldTreeBrainRoutes(app: Express, deps: WorldTreeBrainD
       });
     } catch (err) {
       const formatted = formatGeminiError(err, 'World Tree Dual-Host Audio Overview');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  const sanitizeStr = (value: unknown, fallback: string, maxLen: number): string => {
+    if (typeof value !== 'string') return fallback;
+    const trimmed = value.trim();
+    return trimmed ? trimmed.slice(0, maxLen) : fallback;
+  };
+
+  // 14. POST Grill With Me — Multi-turn adversarial design interview grounded in Skills Notebook sources
+  app.post('/api/worldtree-brain/skills/grill', async (req: Request, res: Response) => {
+    const start = Date.now();
+    const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId : 'camelot-core';
+    const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : undefined;
+    const focusArea = sanitizeStr(req.body?.focusArea, 'Entire Camelot-OS UI', 140);
+    const compileVerdict = Boolean(req.body?.compileVerdict);
+    const sourceIds = Array.isArray(req.body?.sourceIds) ? (req.body.sourceIds as string[]) : [];
+    const transcript = Array.isArray(req.body?.transcript)
+      ? (req.body.transcript as Array<{ role?: string; text?: string; branch?: string }>).slice(-16)
+      : [];
+    const resolvedDecisions = Array.isArray(req.body?.resolvedDecisions)
+      ? (req.body.resolvedDecisions as Array<{ branch?: string; decision?: string; rationale?: string }>).slice(-20)
+      : [];
+
+    syncNodeHostsFromInventory();
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: 'World Tree tenant not found.' });
+      return;
+    }
+    const host = (nodeId && nodeHosts.get(nodeId)) || nodeHosts.get(tenant.primaryNodeId);
+    if (tenant.isolationPolicy === 'AIR_GAPPED' || host?.hostStatus === 'AIR_GAPPED') {
+      res.status(403).json({
+        error: 'Air-Gapped Local Mode is enforced. Cloud Gemini Skills Studio execution is blocked.',
+      });
+      return;
+    }
+    if (!hasGeminiKey()) {
+      res.status(503).json({
+        error:
+          'Skills Notebook Grill With Me requires GEMINI_API_KEY. Configure it in Settings > Secrets and restart the server.',
+      });
+      return;
+    }
+
+    const allFiles = tenant.levels.flatMap((lvl) =>
+      lvl.repositories.flatMap((r) =>
+        r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: lvl.levelId, ...f })),
+      ),
+    );
+    const skillsRepoFiles = allFiles.filter((f) => f.repoSlug.includes('skills-notebook'));
+    const chosenFiles =
+      sourceIds.length > 0
+        ? allFiles.filter((f) => sourceIds.includes(f.id))
+        : skillsRepoFiles.length > 0
+          ? skillsRepoFiles
+          : allFiles.slice(0, 6);
+
+    const contextBlock = chosenFiles
+      .map(
+        (f, idx) =>
+          `[Source ${idx + 1}: ${f.title} (${f.path})]\n${f.content.slice(0, 2200)}`,
+      )
+      .join('\n\n---\n\n');
+
+    const transcriptText = transcript
+      .map((turn, i) => `${i + 1}. [${turn.role === 'user' ? 'Operator' : 'Griller'}] ${turn.text ?? ''}`)
+      .join('\n');
+
+    const decisionsText = resolvedDecisions
+      .map((d, i) => `- ${i + 1}. ${d.branch ?? 'Branch'}: ${d.decision ?? ''} (${d.rationale ?? ''})`)
+      .join('\n');
+
+    try {
+      if (compileVerdict) {
+        const interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: `Focus Scope: ${focusArea}\n\nNotebookLM Skills Sources:\n${contextBlock}\n\nGrill Transcript:\n${transcriptText || '(Single-pass audit requested.)'}\n\nResolved Decisions:\n${decisionsText || '(None locked yet.)'}\n\nCompile a crisp, opinionated Markdown "Grill With Me — Design Verdict & Action Spec" synthesizing all resolved decisions, unresolved risks, and Apple HIG alignment actions. Cite sources inline as [Source 1], [Source 2], etc.`,
+          system_instruction:
+            'You are the Camelot-OS NotebookLM Skills Notebook executing the "Grill With Me" skill combined with Apple Design HIG craft. Write a crisp, senior-architect Markdown verdict grounded strictly in the provided notebook sources and interview transcript.',
+          store: false,
+        });
+
+        const verdictMarkdown = (interaction.output_text ?? '').trim();
+        const receipt = deps.appendReceipt({
+          tenant: tenant.id,
+          actor: 'Skills Notebook (Grill With Me)',
+          action: 'WORLDTREE_SKILL_GRILL_VERDICT',
+          path: '/api/worldtree-brain/skills/grill',
+          status: 'SUCCESS',
+          durationMs: Date.now() - start,
+          summary: `Compiled Grill With Me Design Verdict for "${focusArea}" from ${chosenFiles.length} notebook sources`,
+          payload: { focusArea, sources: chosenFiles.length, decisions: resolvedDecisions.length },
+        });
+
+        res.json({
+          model: 'gemini-helium',
+          compileVerdict: true,
+          verdictMarkdown,
+          sourcesUsed: chosenFiles.map((f, idx) => ({
+            citationIndex: idx + 1,
+            id: f.id,
+            title: f.title,
+            path: f.path,
+            repoId: f.repoId,
+            repoSlug: f.repoSlug,
+            levelId: f.levelId,
+          })),
+          receipt,
+        });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Focus Scope: ${focusArea}\n\nNotebookLM Skills Sources:\n${contextBlock}\n\nConversation So Far:\n${transcriptText || '(Turn 1: Begin grilling the operator on the highest-leverage UX, visual hierarchy, or architecture ambiguity for this scope.)'}\n\nAlready Resolved Decisions:\n${decisionsText || '(None yet.)'}\n\nAsk ONE razor-sharp, non-obvious next question down the decision tree. Provide 3 concise clickable option stances, identify your recommended stance, extract a newlyResolved decision if the operator just answered a previous question, and list 2-4 remaining open branches.`,
+        system_instruction:
+          'You are the Camelot-OS NotebookLM Skills Notebook running the "Grill With Me" skill alongside the "Apple Design Skill". Be incisive, constructive, and concrete. Ask exactly ONE sharp question per turn grounded in the provided notebook sources.',
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              branchTitle: { type: 'string' },
+              question: { type: 'string' },
+              rationale: { type: 'string' },
+              recommendedOption: { type: 'string' },
+              options: { type: 'array', items: { type: 'string' } },
+              newlyResolvedBranch: { type: 'string' },
+              newlyResolvedDecision: { type: 'string' },
+              newlyResolvedRationale: { type: 'string' },
+              remainingBranches: { type: 'array', items: { type: 'string' } },
+              citationIndices: { type: 'array', items: { type: 'integer' } },
+            },
+            required: [
+              'branchTitle',
+              'question',
+              'rationale',
+              'recommendedOption',
+              'options',
+              'remainingBranches',
+              'citationIndices',
+            ],
+          },
+        },
+      });
+
+      const raw = (interaction.output_text ?? '{}').trim();
+      const parsed = JSON.parse(raw) as {
+        branchTitle: string;
+        question: string;
+        rationale: string;
+        recommendedOption: string;
+        options: string[];
+        newlyResolvedBranch?: string;
+        newlyResolvedDecision?: string;
+        newlyResolvedRationale?: string;
+        remainingBranches: string[];
+        citationIndices: number[];
+      };
+
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: 'Skills Notebook (Grill With Me)',
+        action: 'WORLDTREE_SKILL_GRILL_TURN',
+        path: '/api/worldtree-brain/skills/grill',
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Grill With Me probed "${parsed.branchTitle}" for "${focusArea}"`,
+        payload: { focusArea, branchTitle: parsed.branchTitle, sources: chosenFiles.length },
+      });
+
+      res.json({
+        model: 'gemini-helium',
+        turn: {
+          branchTitle: parsed.branchTitle,
+          question: parsed.question,
+          rationale: parsed.rationale,
+          recommendedOption: parsed.recommendedOption,
+          options: Array.isArray(parsed.options) ? parsed.options.slice(0, 4) : [],
+          newlyResolved:
+            parsed.newlyResolvedBranch && parsed.newlyResolvedDecision
+              ? {
+                  branch: parsed.newlyResolvedBranch,
+                  decision: parsed.newlyResolvedDecision,
+                  rationale: parsed.newlyResolvedRationale || '',
+                }
+              : null,
+          remainingBranches: Array.isArray(parsed.remainingBranches)
+            ? parsed.remainingBranches.slice(0, 5)
+            : [],
+          citationIndices: Array.isArray(parsed.citationIndices)
+            ? parsed.citationIndices.filter((n) => Number.isInteger(n) && n >= 1 && n <= chosenFiles.length)
+            : [],
+        },
+        sourcesUsed: chosenFiles.map((f, idx) => ({
+          citationIndex: idx + 1,
+          id: f.id,
+          title: f.title,
+          path: f.path,
+          repoId: f.repoId,
+          repoSlug: f.repoSlug,
+          levelId: f.levelId,
+        })),
+        receipt,
+      });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'Skills Notebook Grill With Me');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 15. POST Apple Design Skill — Structured Apple HIG UI Critique grounded in Skills Notebook sources
+  app.post('/api/worldtree-brain/skills/critique', async (req: Request, res: Response) => {
+    const start = Date.now();
+    const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId : 'camelot-core';
+    const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : undefined;
+    const targetScope = sanitizeStr(req.body?.targetScope, 'Entire Camelot-OS UI', 140);
+    const customSpec = sanitizeStr(req.body?.customSpec, '', 2400);
+    const sourceIds = Array.isArray(req.body?.sourceIds) ? (req.body.sourceIds as string[]) : [];
+
+    syncNodeHostsFromInventory();
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: 'World Tree tenant not found.' });
+      return;
+    }
+    const host = (nodeId && nodeHosts.get(nodeId)) || nodeHosts.get(tenant.primaryNodeId);
+    if (tenant.isolationPolicy === 'AIR_GAPPED' || host?.hostStatus === 'AIR_GAPPED') {
+      res.status(403).json({
+        error: 'Air-Gapped Local Mode is enforced. Cloud Gemini Apple Design critique is blocked.',
+      });
+      return;
+    }
+    if (!hasGeminiKey()) {
+      res.status(503).json({
+        error:
+          'Apple Design Skill Critique requires GEMINI_API_KEY. Configure it in Settings > Secrets and restart the server.',
+      });
+      return;
+    }
+
+    const allFiles = tenant.levels.flatMap((lvl) =>
+      lvl.repositories.flatMap((r) =>
+        r.files.map((f) => ({ repoId: r.id, repoSlug: r.slug, branch: r.branch, levelId: lvl.levelId, ...f })),
+      ),
+    );
+    const skillsRepoFiles = allFiles.filter((f) => f.repoSlug.includes('skills-notebook'));
+    const chosenFiles =
+      sourceIds.length > 0
+        ? allFiles.filter((f) => sourceIds.includes(f.id))
+        : skillsRepoFiles.length > 0
+          ? skillsRepoFiles
+          : allFiles.slice(0, 6);
+
+    const contextBlock = chosenFiles
+      .map(
+        (f, idx) =>
+          `[Source ${idx + 1}: ${f.title} (${f.path})]\n${f.content.slice(0, 2200)}`,
+      )
+      .join('\n\n---\n\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Target UI Scope: ${targetScope}\n${customSpec ? `Operator Notes / Spec:\n${customSpec}\n` : ''}\nNotebookLM Skills Sources:\n${contextBlock}\n\nRun a rigorous Apple Design Skill (Human Interface Guidelines) critique across the 5 pillars: Clarity, Deference, Depth & Vibrancy, Typography & Hierarchy, and Motion & Ergonomics. Do NOT invent fake numeric scores—deliver honest qualitative posture verdicts ("Strong", "Refine", or "Priority Fix"), crisp observations, and concrete implementation changes grounded in the provided sources.`,
+        system_instruction:
+          'You are a Principal Apple Human Interface Designer executing the Apple Design Skill inside Camelot-OS NotebookLM Skills Notebook. Ground every finding in the provided notebook sources and cite source indices accurately.',
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              executiveSummary: { type: 'string' },
+              pillars: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    pillar: { type: 'string' },
+                    posture: { type: 'string' },
+                    observation: { type: 'string' },
+                    concreteChanges: { type: 'array', items: { type: 'string' } },
+                    citationIndices: { type: 'array', items: { type: 'integer' } },
+                  },
+                  required: ['pillar', 'posture', 'observation', 'concreteChanges', 'citationIndices'],
+                },
+              },
+              topPriorities: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['executiveSummary', 'pillars', 'topPriorities'],
+          },
+        },
+      });
+
+      const raw = (interaction.output_text ?? '{}').trim();
+      const parsed = JSON.parse(raw) as {
+        executiveSummary: string;
+        pillars: Array<{
+          pillar: string;
+          posture: string;
+          observation: string;
+          concreteChanges: string[];
+          citationIndices: number[];
+        }>;
+        topPriorities: string[];
+      };
+
+      const pillars = (parsed.pillars ?? []).slice(0, 5).map((p) => ({
+        pillar: p.pillar,
+        posture: p.posture,
+        observation: p.observation,
+        concreteChanges: Array.isArray(p.concreteChanges) ? p.concreteChanges.slice(0, 4) : [],
+        citationIndices: Array.isArray(p.citationIndices)
+          ? p.citationIndices.filter((n) => Number.isInteger(n) && n >= 1 && n <= chosenFiles.length)
+          : [],
+      }));
+
+      const markdownReport = [
+        `# Apple Design Skill Critique — ${targetScope}`,
+        '',
+        parsed.executiveSummary,
+        '',
+        '## Top Priorities',
+        ...(parsed.topPriorities ?? []).map((item, idx) => `${idx + 1}. ${item}`),
+        '',
+        '## Human Interface Guidelines Breakdown',
+        ...pillars.flatMap((p) => [
+          `### ${p.pillar} · ${p.posture}`,
+          `${p.observation} ${p.citationIndices.map((i) => `[Source ${i}]`).join(' ')}`.trim(),
+          ...p.concreteChanges.map((c) => `- ${c}`),
+          '',
+        ]),
+      ].join('\n');
+
+      const receipt = deps.appendReceipt({
+        tenant: tenant.id,
+        actor: 'Skills Notebook (Apple Design Skill)',
+        action: 'WORLDTREE_SKILL_APPLE_CRITIQUE',
+        path: '/api/worldtree-brain/skills/critique',
+        status: 'SUCCESS',
+        durationMs: Date.now() - start,
+        summary: `Completed Apple Design HIG critique for "${targetScope}" grounded in ${chosenFiles.length} notebook sources`,
+        payload: { targetScope, pillars: pillars.length, sources: chosenFiles.length },
+      });
+
+      res.json({
+        model: 'gemini-helium',
+        targetScope,
+        executiveSummary: parsed.executiveSummary,
+        pillars,
+        topPriorities: Array.isArray(parsed.topPriorities) ? parsed.topPriorities.slice(0, 5) : [],
+        markdownReport,
+        sourcesUsed: chosenFiles.map((f, idx) => ({
+          citationIndex: idx + 1,
+          id: f.id,
+          title: f.title,
+          path: f.path,
+          repoId: f.repoId,
+          repoSlug: f.repoSlug,
+          levelId: f.levelId,
+        })),
+        receipt,
+      });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'Skills Notebook Apple Design Critique');
       res.status(formatted.status).json({ error: formatted.message });
     }
   });

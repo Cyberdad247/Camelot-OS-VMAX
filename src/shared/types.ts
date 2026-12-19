@@ -957,6 +957,14 @@ export interface PortfolioCmsState {
   leads: PortfolioLead[];
   analytics: PortfolioAnalyticsPoint[];
   recentActivity: PortfolioActivityItem[];
+  syncedTenantProfile?: {
+    tenantId: string;
+    tenantName: string;
+    organization: string;
+    tailnetDomain: string;
+    eeProfile: ExpressionEngineTenantProfile;
+    syncedAt: string;
+  } | null;
 }
 
 export type ColabGpuTierId = 't4' | 'l4' | 'a100' | 'h100';
@@ -1908,6 +1916,7 @@ export interface EmpireTenantProfile {
   activeKnightId: string;
   watchtower: EmpireWatchtowerState;
   cmsChannel?: TenantCmsChannel;
+  expressionEngine?: ExpressionEngineTenantProfile;
   createdAt: string;
 }
 
@@ -1926,6 +1935,7 @@ export interface EmpireTenantDirectoryItem {
   allowedCartridgeCount: number;
   watchtowerStatus: EmpireWatchtowerState['status'];
   cmsChannel?: TenantCmsChannel;
+  expressionEngine?: ExpressionEngineTenantProfile;
 }
 
 export interface EmpireTenantSession {
@@ -1994,4 +2004,87 @@ export interface AgentVideoProject {
   updatedAt: string;
 }
 
+export type Auth2ProviderKind =
+  | 'auth2-password'
+  | 'google-firebase'
+  | 'edge-qr-facial'
+  | 'webauthn-passkey';
 
+export interface Auth2OperatorSession {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+  expiresAt: string;
+  scope: string[];
+  provider: Auth2ProviderKind;
+  operator: {
+    id: string;
+    handle: string;
+    displayName: string;
+    email?: string;
+    avatarUrl?: string;
+    memberGroup: string;
+  };
+  edgeDeviceLabel?: string;
+  faceDigestPrefix?: string;
+  issuedAt: string;
+}
+
+export type QrEdgeAuthChallengeStatus = 'pending' | 'scanned' | 'verified' | 'expired';
+
+export interface QrEdgeAuthChallengeSummary {
+  challengeId: string;
+  nonce: string;
+  status: QrEdgeAuthChallengeStatus;
+  verifyUrl: string;
+  qrDataUrl: string;
+  createdAt: string;
+  expiresAt: string;
+  deviceLabel?: string;
+  faceDigestPrefix?: string;
+  session?: Auth2OperatorSession;
+}
+
+export type ExpressionEngineFieldType = 'text' | 'url' | 'metric' | 'status';
+
+export interface ExpressionEngineCustomField {
+  id: string;
+  key: string;
+  label: string;
+  fieldType: ExpressionEngineFieldType;
+  value: string;
+  group: string;
+}
+
+export interface ExpressionEngineMemberGroup {
+  id: string;
+  name: string;
+  roleLevel: 'super-admin' | 'architect' | 'operator' | 'viewer';
+  description: string;
+  permissions: string[];
+  members: string[];
+}
+
+export interface ExpressionEnginePortfolioSync {
+  enabled: boolean;
+  lastSyncedAt: string | null;
+  showCustomFieldsOnPublic: boolean;
+  showMemberGroupsOnPublic: boolean;
+}
+
+export interface ExpressionEngineTenantProfile {
+  entryId: string;
+  channelSlug: TenantCmsChannelSlug;
+  channelTitle: string;
+  publishStatus: 'OPEN' | 'FEATURED' | 'DRAFT' | 'MAINTENANCE';
+  templateMode: TenantCmsTemplateMode;
+  siteName: string;
+  heroTagline: string;
+  bioSummary: string;
+  templateMarkup: string;
+  templateVariables: Record<string, string>;
+  customFields: ExpressionEngineCustomField[];
+  memberGroups: ExpressionEngineMemberGroup[];
+  portfolioSync: ExpressionEnginePortfolioSync;
+  updatedAt: string;
+}

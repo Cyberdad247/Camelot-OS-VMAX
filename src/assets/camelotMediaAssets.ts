@@ -1,8 +1,39 @@
-import type { CamelotPillarId, KnightVisualStyle, WorkspaceSectionId } from '../shared/types.ts';
+import type {
+  CamelotPillarId,
+  KnightVisualStyle,
+  TenantCmsChannelSlug,
+  WorkspaceSectionId,
+} from '../shared/types.ts';
+import bifrostSovereignEmpireImg from './images/bifrost_sovereign_empire_1797640243061.jpg';
+import bifrostCloudRelayImg from './images/bifrost_cloud_relay_1797640243888.jpg';
+import bifrostEdgeBastionImg from './images/bifrost_edge_bastion_1797640244999.jpg';
+import castleGreatHallImg from './images/castle_great_hall_1797640245583.jpg';
+import worldTreeSanctumImg from './images/world_tree_sanctum_1797640246444.jpg';
+import watchtowerRampartImg from './images/watchtower_rampart_1797640246870.jpg';
 
 // Pre-generated Arthurian medieval-meets-cyberpunk studio assets (client-side only)
 export const CAMELOT_CITADEL_INTRO_IMG =
   '/src/assets/images/camelot_citadel_intro_1797189810162.jpg';
+
+export const BIFROST_SOVEREIGN_EMPIRE_IMG = bifrostSovereignEmpireImg;
+export const BIFROST_CLOUD_RELAY_IMG = bifrostCloudRelayImg;
+export const BIFROST_EDGE_BASTION_IMG = bifrostEdgeBastionImg;
+export const CASTLE_GREAT_HALL_IMG = castleGreatHallImg;
+export const WORLD_TREE_SANCTUM_IMG = worldTreeSanctumImg;
+export const WATCHTOWER_RAMPART_IMG = watchtowerRampartImg;
+
+export function resolveEmpireRealmArtwork(
+  channelSlug?: TenantCmsChannelSlug,
+  tenantId?: string,
+): string {
+  if (channelSlug === 'cloud-relay' || tenantId?.includes('vps')) {
+    return BIFROST_CLOUD_RELAY_IMG;
+  }
+  if (channelSlug === 'edge-field' || tenantId?.includes('s26') || tenantId?.includes('edge')) {
+    return BIFROST_EDGE_BASTION_IMG;
+  }
+  return BIFROST_SOVEREIGN_EMPIRE_IMG;
+}
 
 export const KNIGHT_STYLE_PORTRAITS = {
   realisticMerlin: '/src/assets/images/knight_realistic_merlin_1797189810046.jpg',
@@ -104,6 +135,7 @@ export interface CamelotPillarDefinition {
   primaryView: WorkspaceSectionId;
   views: WorkspaceSectionId[];
   accentHex: string;
+  artworkUrl: string;
 }
 
 export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
@@ -116,6 +148,7 @@ export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
     primaryView: 'excalibur',
     views: ['excalibur', 'watchtower'],
     accentHex: '#d4af37',
+    artworkUrl: WATCHTOWER_RAMPART_IMG,
   },
   {
     id: '02_FORGE',
@@ -126,6 +159,7 @@ export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
     primaryView: 'knights',
     views: ['knights', 'worldtree', 'forge', 'media', 'citadel3d'],
     accentHex: '#f59e0b',
+    artworkUrl: CASTLE_GREAT_HALL_IMG,
   },
   {
     id: '03_VAULT',
@@ -136,6 +170,7 @@ export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
     primaryView: 'cloudbrain',
     views: ['cloudbrain', 'drive', 'vault', 'intelligence', 'kba', 'portfolio'],
     accentHex: '#10b981',
+    artworkUrl: WORLD_TREE_SANCTUM_IMG,
   },
   {
     id: '04_KINETIC',
@@ -146,6 +181,7 @@ export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
     primaryView: 'voice',
     views: ['voice'],
     accentHex: '#22d3ee',
+    artworkUrl: BIFROST_EDGE_BASTION_IMG,
   },
   {
     id: '05_INFRASTRUCTURE',
@@ -156,6 +192,7 @@ export const CAMELOT_FIVE_PILLARS: CamelotPillarDefinition[] = [
     primaryView: 'empire',
     views: ['empire', 'bifrost', 'vps', 'shell'],
     accentHex: '#38bdf8',
+    artworkUrl: BIFROST_CLOUD_RELAY_IMG,
   },
 ];
 

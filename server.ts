@@ -15,6 +15,7 @@ import { registerWorldTreeBrainRoutes } from './src/server/worldTreeBrainRoutes.
 import { registerVoiceCitadelRoutes } from './src/server/voiceCitadelRoutes.ts';
 import { registerEmpireTenantRoutes } from './src/server/empireTenantRoutes.ts';
 import { registerAgentVideoRoutes } from './src/server/agentVideoRoutes.ts';
+import { registerAuth2Routes } from './src/server/auth2Routes.ts';
 import {
   ALL_WORKSPACE_SECTIONS,
   CANONICAL_DOCS,
@@ -883,6 +884,8 @@ function pushPortfolioActivity(
   }
 }
 
+let syncedTenantPortfolioState: PortfolioCmsState['syncedTenantProfile'] = null;
+
 function buildPortfolioCmsState(): PortfolioCmsState {
   const projects = Array.from(portfolioProjects.values()).sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
@@ -926,6 +929,7 @@ function buildPortfolioCmsState(): PortfolioCmsState {
     leads,
     analytics,
     recentActivity: portfolioActivities.slice(0, 14).map((a) => ({ ...a })),
+    syncedTenantProfile: syncedTenantPortfolioState,
   };
 }
 
@@ -9174,6 +9178,21 @@ Rules:
     broadcastProjection,
   });
 
+  // --- AUTH2 GATE, GOOGLE SIGN-IN EXCHANGE & EDGE QR FACIAL BIOMETRICS ---
+  registerAuth2Routes(app, {
+    appendReceipt: (input) =>
+      appendReceipt({
+        tenant: 'arch-sovereign',
+        actor: input.actor,
+        action: input.action,
+        path: input.path,
+        status: 'SUCCESS',
+        durationMs: 2,
+        summary: input.summary,
+        payload: input.payload ?? {},
+      }),
+  });
+
   // --- BIFROST BRIDGE + TAILSCALE EMPIRICAL LOCAL EMPIRE TENANT ARCHITECTURE ---
   registerEmpireTenantRoutes(app, {
     getAuthorityEpoch: () => authorityEpoch,
@@ -9192,6 +9211,22 @@ Rules:
         payload: input.payload ?? {},
       }),
     broadcastProjection: () => broadcastProjection('empire_tenant_update'),
+    onSyncTenantToPortfolio: (payload) => {
+      syncedTenantPortfolioState = payload;
+      portfolioProfile = {
+        ...portfolioProfile,
+        tagline: payload.eeProfile.heroTagline || portfolioProfile.tagline,
+        bio: payload.eeProfile.bioSummary || portfolioProfile.bio,
+      };
+      portfolioActivities.unshift({
+        id: `act_ee_${Date.now().toString(36)}`,
+        category: 'Profile',
+        title: `ExpressionEngine Sync: ${payload.eeProfile.siteName}`,
+        detail: `Synced ${payload.eeProfile.customFields.length} custom fields & channel "${payload.eeProfile.channelTitle}" from ${payload.tenantName}.`,
+        timestamp: payload.syncedAt,
+        actor: payload.tenantName,
+      });
+    },
   });
 
   // --- FRONTEND SERVING ---

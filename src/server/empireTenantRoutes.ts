@@ -18,6 +18,10 @@ import type {
   EmpireTenantKnightCard,
   EmpireTenantProfile,
   EmpireTenantSession,
+  ExpressionEngineCustomField,
+  ExpressionEngineFieldType,
+  ExpressionEngineMemberGroup,
+  ExpressionEngineTenantProfile,
   HelmStyleId,
   KnightOmniVoiceConfig,
   KnightOrderName,
@@ -45,6 +49,14 @@ export interface EmpireTenantDeps {
     payload?: Record<string, unknown>;
   }) => unknown;
   broadcastProjection: () => void;
+  onSyncTenantToPortfolio?: (payload: {
+    tenantId: string;
+    tenantName: string;
+    organization: string;
+    tailnetDomain: string;
+    eeProfile: ExpressionEngineTenantProfile;
+    syncedAt: string;
+  }) => void;
 }
 
 const ALLOWED_PILLAR_CARTRIDGES = new Set<CartridgeId>([
@@ -126,7 +138,99 @@ function timingSafeTextEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function ensureExpressionEngineProfile(
+  tenant: EmpireTenantProfile,
+): ExpressionEngineTenantProfile {
+  if (tenant.expressionEngine) {
+    return tenant.expressionEngine;
+  }
+  const ch = tenant.cmsChannel;
+  const channelSlug: TenantCmsChannelSlug = ch?.channelSlug ?? 'bare-metal-sovereign';
+  const channelTitle =
+    ch?.channelTitle ??
+    (channelSlug === 'cloud-relay'
+      ? 'Cloud Relay Mesh'
+      : channelSlug === 'edge-field'
+        ? 'Edge Field Ops'
+        : 'Bare-Metal Sovereign');
+  const templateMode: TenantCmsTemplateMode = ch?.templateMode ?? 'cinematic-reel';
+  const customFields: ExpressionEngineCustomField[] = (
+    ch?.customFields?.length
+      ? ch.customFields
+      : [
+          { key: 'tailnet', label: 'Tailnet Mesh', value: tenant.tailnetDomain },
+          { key: 'hypervisor', label: 'Runtime Mode', value: tenant.hypervisorRuntime.mode },
+          { key: 'shield', label: 'Watchtower State', value: tenant.watchtower.status },
+        ]
+  ).map((f, idx) => ({
+    id: `ee_field_${tenant.slug}_${idx + 1}`,
+    key: f.key,
+    label: f.label,
+    fieldType: idx === 2 ? 'status' : 'text',
+    value: f.value,
+    group: idx === 0 ? 'Identity & Routing' : 'Runtime Telemetry',
+  }));
+
+  const eeProfile: ExpressionEngineTenantProfile = {
+    entryId: `EE-${tenant.slug.toUpperCase().slice(0, 8)}-01`,
+    channelSlug,
+    channelTitle,
+    publishStatus: ch?.publishStatus ?? 'OPEN',
+    templateMode,
+    siteName: `${tenant.name} Sovereign Profile`,
+    heroTagline: ch?.heroTagline ?? tenant.organization,
+    bioSummary: `${tenant.name} operates ${tenant.nodes.length} interconnected Tailscale nodes under ${tenant.hypervisorRuntime.osImage} with ${tenant.allowedCartridgeIds.length} authorized Camelot cartridges.`,
+    templateMarkup:
+      '{site_name} · {channel_title} — Routed over {tailnet_domain} ({watchtower_status}). Primary focus: {mission_focus}.',
+    templateVariables: {
+      site_name: tenant.name,
+      channel_title: channelTitle,
+      tailnet_domain: tenant.tailnetDomain,
+      watchtower_status: tenant.watchtower.status,
+      mission_focus: ch?.heroTagline ?? tenant.organization,
+    },
+    customFields,
+    memberGroups: [
+      {
+        id: `grp_${tenant.slug}_super`,
+        name: 'Super Admin',
+        roleLevel: 'super-admin',
+        description: 'Full Excalibur authority, cartridge mounting, and ExpressionEngine template publishing.',
+        permissions: ['channel:publish', 'fields:edit', 'templates:render', 'portfolio:sync', 'auth2:manage'],
+        members: ['Arch-Sovereign', 'Vizion711@gmail.com'],
+      },
+      {
+        id: `grp_${tenant.slug}_architect`,
+        name: 'Empire Architect',
+        roleLevel: 'architect',
+        description: 'Manages hardware nodes, custom field groups, and Knight orchestration.',
+        permissions: ['channel:publish', 'fields:edit', 'templates:render'],
+        members: ['Sir Arthur', 'Anya_Omega'],
+      },
+      {
+        id: `grp_${tenant.slug}_operator`,
+        name: 'Field Operator',
+        roleLevel: 'operator',
+        description: 'Mobile QR Edge & S26 field verification with telemetry read/sweep access.',
+        permissions: ['channel:read', 'telemetry:sweep'],
+        members: ['S26-Field-Agent'],
+      },
+    ],
+    portfolioSync: {
+      enabled: tenant.tenantId === 'arch-sovereign',
+      lastSyncedAt: null,
+      showCustomFieldsOnPublic: true,
+      showMemberGroupsOnPublic: false,
+    },
+    updatedAt: ch?.updatedAt ?? tenant.createdAt,
+  };
+
+  tenant.expressionEngine = eeProfile;
+  return eeProfile;
+}
+
 function buildDirectoryItem(tenant: EmpireTenantProfile): EmpireTenantDirectoryItem {
+  const ee = ensureExpressionEngineProfile(tenant);
   const localNode = tenant.nodes.find((n) => n.role === 'local-node');
   const authorityNode = tenant.nodes.find((n) => n.role === 'authority-gate');
   const bridgeNode = tenant.nodes.find((n) => n.role === 'bifrost-bridge');
@@ -146,6 +250,7 @@ function buildDirectoryItem(tenant: EmpireTenantProfile): EmpireTenantDirectoryI
     allowedCartridgeCount: tenant.allowedCartridgeIds.length,
     watchtowerStatus: tenant.watchtower.status,
     cmsChannel: tenant.cmsChannel,
+    expressionEngine: ee,
   };
 }
 
@@ -886,6 +991,7 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
   };
 
   const issueSession = (tenant: EmpireTenantProfile, operatorHandle: string): EmpireTenantSession => {
+    ensureExpressionEngineProfile(tenant);
     const token = crypto.randomBytes(32).toString('hex');
     const issuedAt = new Date().toISOString();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -2249,6 +2355,26 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
     };
 
     tenant.cmsChannel = updatedChannel;
+    const ee = ensureExpressionEngineProfile(tenant);
+    ee.channelSlug = updatedChannel.channelSlug;
+    ee.channelTitle = updatedChannel.channelTitle;
+    ee.templateMode = updatedChannel.templateMode;
+    ee.publishStatus = updatedChannel.publishStatus;
+    ee.heroTagline = updatedChannel.heroTagline;
+    ee.customFields = updatedChannel.customFields.map((f, idx) => ({
+      id: ee.customFields[idx]?.id ?? `ee_field_${tenant.slug}_${idx + 1}`,
+      key: f.key,
+      label: f.label,
+      fieldType: ee.customFields[idx]?.fieldType ?? 'text',
+      value: f.value,
+      group: ee.customFields[idx]?.group ?? 'Channel Fields',
+    }));
+    ee.templateVariables = {
+      ...ee.templateVariables,
+      channel_title: updatedChannel.channelTitle,
+      mission_focus: updatedChannel.heroTagline,
+    };
+    ee.updatedAt = updatedChannel.updatedAt;
 
     deps.appendReceipt({
       action: 'EXPRESSION_ENGINE_CHANNEL_UPDATED',
@@ -2262,6 +2388,259 @@ export function registerEmpireTenantRoutes(app: Express, deps: EmpireTenantDeps)
 
     res.json({
       tenant,
+      directory: Array.from(tenants.values()).map(buildDirectoryItem),
+    });
+  });
+
+  // Full ExpressionEngine Tenant Profile CMS Read & Update
+  const ALLOWED_EE_FIELD_TYPES = new Set<ExpressionEngineFieldType>([
+    'text',
+    'url',
+    'metric',
+    'status',
+  ]);
+  const ALLOWED_ROLE_LEVELS = new Set<ExpressionEngineMemberGroup['roleLevel']>([
+    'super-admin',
+    'architect',
+    'operator',
+    'viewer',
+  ]);
+
+  app.get('/api/empire/tenants/:tenantId/ee-profile', (req: Request, res: Response) => {
+    const tenantId = sanitizeText(req.params.tenantId, '', 64);
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: `Hardware Empire "${tenantId}" not found.` });
+      return;
+    }
+    const eeProfile = ensureExpressionEngineProfile(tenant);
+    res.json({ tenantId: tenant.tenantId, expressionEngine: eeProfile });
+  });
+
+  app.patch('/api/empire/tenants/:tenantId/ee-profile', (req: Request, res: Response) => {
+    const requiredSecret = process.env.EMPIRE_GATE_SECRET?.trim();
+    const sess = extractBearerSession(req);
+    const gateSecret = typeof req.body?.gateSecret === 'string' ? req.body.gateSecret.trim() : '';
+    if (requiredSecret && !sess && !timingSafeTextEqual(gateSecret, requiredSecret)) {
+      res.status(401).json({ error: 'Valid operator gate secret or active session required.' });
+      return;
+    }
+
+    const tenantId = sanitizeText(req.params.tenantId, '', 64);
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: `Hardware Empire "${tenantId}" not found.` });
+      return;
+    }
+
+    const existing = ensureExpressionEngineProfile(tenant);
+    const rawSlug = req.body?.channelSlug as TenantCmsChannelSlug;
+    const channelSlug = ALLOWED_CMS_SLUGS.has(rawSlug) ? rawSlug : existing.channelSlug;
+    const rawTemplate = req.body?.templateMode as TenantCmsTemplateMode;
+    const templateMode = ALLOWED_CMS_TEMPLATES.has(rawTemplate)
+      ? rawTemplate
+      : existing.templateMode;
+    const rawStatus = req.body?.publishStatus;
+    const publishStatus: ExpressionEngineTenantProfile['publishStatus'] =
+      rawStatus === 'FEATURED' ||
+      rawStatus === 'MAINTENANCE' ||
+      rawStatus === 'DRAFT' ||
+      rawStatus === 'OPEN'
+        ? rawStatus
+        : existing.publishStatus;
+
+    const siteName = sanitizeText(req.body?.siteName, existing.siteName, 80);
+    const heroTagline = sanitizeText(req.body?.heroTagline, existing.heroTagline, 180);
+    const bioSummary = sanitizeText(req.body?.bioSummary, existing.bioSummary, 420);
+    const templateMarkup = sanitizeText(req.body?.templateMarkup, existing.templateMarkup, 360);
+
+    let customFields = existing.customFields;
+    if (Array.isArray(req.body?.customFields)) {
+      customFields = req.body.customFields
+        .slice(0, 12)
+        .map((rawField: unknown, idx: number): ExpressionEngineCustomField => {
+          const item = (rawField ?? {}) as Record<string, unknown>;
+          const label = sanitizeText(item.label, `Field ${idx + 1}`, 40);
+          const key = sanitizeSlug(item.key || label, `field-${idx + 1}`);
+          const rawType = item.fieldType as ExpressionEngineFieldType;
+          const fieldType: ExpressionEngineFieldType = ALLOWED_EE_FIELD_TYPES.has(rawType)
+            ? rawType
+            : 'text';
+          const value = sanitizeText(item.value, 'Configured', 120);
+          const group = sanitizeText(item.group, 'General', 40);
+          const id = sanitizeText(item.id, `ee_field_${tenant.slug}_${idx + 1}`, 48);
+          return { id, key, label, fieldType, value, group };
+        });
+    }
+
+    let memberGroups = existing.memberGroups;
+    if (Array.isArray(req.body?.memberGroups)) {
+      memberGroups = req.body.memberGroups
+        .slice(0, 8)
+        .map((rawGrp: unknown, idx: number): ExpressionEngineMemberGroup => {
+          const item = (rawGrp ?? {}) as Record<string, unknown>;
+          const name = sanitizeText(item.name, `Group ${idx + 1}`, 40);
+          const rawRole = item.roleLevel as ExpressionEngineMemberGroup['roleLevel'];
+          const roleLevel = ALLOWED_ROLE_LEVELS.has(rawRole) ? rawRole : 'operator';
+          const description = sanitizeText(item.description, 'Tenant member group', 160);
+          const permissions = Array.isArray(item.permissions)
+            ? item.permissions
+                .slice(0, 10)
+                .map((p) => sanitizeText(p, '', 36))
+                .filter(Boolean)
+            : [];
+          const members = Array.isArray(item.members)
+            ? item.members
+                .slice(0, 20)
+                .map((m) => sanitizeText(m, '', 64))
+                .filter(Boolean)
+            : [];
+          const id = sanitizeText(item.id, `grp_${tenant.slug}_${idx + 1}`, 48);
+          return { id, name, roleLevel, description, permissions, members };
+        });
+    }
+
+    let templateVariables: Record<string, string> = { ...existing.templateVariables };
+    if (req.body?.templateVariables && typeof req.body.templateVariables === 'object') {
+      const nextVars: Record<string, string> = {};
+      const entries = Object.entries(req.body.templateVariables as Record<string, unknown>).slice(0, 16);
+      for (const [k, v] of entries) {
+        const cleanKey = sanitizeSlug(k, '').replace(/-/g, '_');
+        if (!cleanKey) continue;
+        nextVars[cleanKey] = sanitizeText(v, '', 140);
+      }
+      templateVariables = nextVars;
+    }
+
+    const portfolioSync = {
+      enabled:
+        typeof req.body?.portfolioSync?.enabled === 'boolean'
+          ? req.body.portfolioSync.enabled
+          : existing.portfolioSync.enabled,
+      lastSyncedAt: existing.portfolioSync.lastSyncedAt,
+      showCustomFieldsOnPublic:
+        typeof req.body?.portfolioSync?.showCustomFieldsOnPublic === 'boolean'
+          ? req.body.portfolioSync.showCustomFieldsOnPublic
+          : existing.portfolioSync.showCustomFieldsOnPublic,
+      showMemberGroupsOnPublic:
+        typeof req.body?.portfolioSync?.showMemberGroupsOnPublic === 'boolean'
+          ? req.body.portfolioSync.showMemberGroupsOnPublic
+          : existing.portfolioSync.showMemberGroupsOnPublic,
+    };
+
+    const nowIso = new Date().toISOString();
+    const updatedEe: ExpressionEngineTenantProfile = {
+      ...existing,
+      channelSlug,
+      channelTitle: CHANNEL_TITLES[channelSlug],
+      publishStatus,
+      templateMode,
+      siteName,
+      heroTagline,
+      bioSummary,
+      templateMarkup,
+      templateVariables,
+      customFields,
+      memberGroups,
+      portfolioSync,
+      updatedAt: nowIso,
+    };
+
+    tenant.expressionEngine = updatedEe;
+    tenant.cmsChannel = {
+      channelSlug: updatedEe.channelSlug,
+      channelTitle: updatedEe.channelTitle,
+      templateMode: updatedEe.templateMode,
+      publishStatus: updatedEe.publishStatus === 'DRAFT' ? 'OPEN' : updatedEe.publishStatus,
+      heroTagline: updatedEe.heroTagline,
+      customFields: updatedEe.customFields.slice(0, 6).map((f) => ({
+        key: f.key,
+        label: f.label,
+        value: f.value,
+      })),
+      updatedAt: nowIso,
+    };
+
+    if (updatedEe.portfolioSync.enabled && deps.onSyncTenantToPortfolio) {
+      updatedEe.portfolioSync.lastSyncedAt = nowIso;
+      deps.onSyncTenantToPortfolio({
+        tenantId: tenant.tenantId,
+        tenantName: tenant.name,
+        organization: tenant.organization,
+        tailnetDomain: tenant.tailnetDomain,
+        eeProfile: updatedEe,
+        syncedAt: nowIso,
+      });
+    }
+
+    deps.appendReceipt({
+      action: 'EXPRESSION_ENGINE_PROFILE_UPDATED',
+      actor: sess ? sess.operatorHandle : 'PWA-Operator',
+      method: 'PATCH',
+      path: `/api/empire/tenants/${tenant.tenantId}/ee-profile`,
+      riskTier: 'L1',
+      summary: `Saved ExpressionEngine profile "${updatedEe.siteName}" (${updatedEe.customFields.length} fields, ${updatedEe.memberGroups.length} groups) for ${tenant.name}.`,
+      payload: {
+        tenantId: tenant.tenantId,
+        entryId: updatedEe.entryId,
+        publishStatus: updatedEe.publishStatus,
+      },
+    });
+    deps.broadcastProjection();
+
+    res.json({
+      tenant,
+      expressionEngine: updatedEe,
+      directory: Array.from(tenants.values()).map(buildDirectoryItem),
+    });
+  });
+
+  // Explicit Sync from ExpressionEngine Tenant Profile -> Portfolio Showcase & Admin CMS
+  app.post('/api/empire/tenants/:tenantId/ee-sync-portfolio', (req: Request, res: Response) => {
+    const sess = extractBearerSession(req);
+    const tenantId = sanitizeText(req.params.tenantId, '', 64);
+    const tenant = tenants.get(tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: `Hardware Empire "${tenantId}" not found.` });
+      return;
+    }
+
+    const ee = ensureExpressionEngineProfile(tenant);
+    const syncedAt = new Date().toISOString();
+    ee.portfolioSync = {
+      ...ee.portfolioSync,
+      enabled: true,
+      lastSyncedAt: syncedAt,
+    };
+    ee.updatedAt = syncedAt;
+
+    if (deps.onSyncTenantToPortfolio) {
+      deps.onSyncTenantToPortfolio({
+        tenantId: tenant.tenantId,
+        tenantName: tenant.name,
+        organization: tenant.organization,
+        tailnetDomain: tenant.tailnetDomain,
+        eeProfile: ee,
+        syncedAt,
+      });
+    }
+
+    deps.appendReceipt({
+      action: 'EXPRESSION_ENGINE_PORTFOLIO_SYNC',
+      actor: sess ? sess.operatorHandle : 'PWA-Operator',
+      method: 'POST',
+      path: `/api/empire/tenants/${tenant.tenantId}/ee-sync-portfolio`,
+      riskTier: 'L1',
+      summary: `Synchronized ExpressionEngine tenant profile "${ee.siteName}" to Portfolio Showcase.`,
+      payload: { tenantId: tenant.tenantId, entryId: ee.entryId },
+    });
+    deps.broadcastProjection();
+
+    res.json({
+      ok: true,
+      syncedAt,
+      tenant,
+      expressionEngine: ee,
       directory: Array.from(tenants.values()).map(buildDirectoryItem),
     });
   });

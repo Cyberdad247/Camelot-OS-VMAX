@@ -9,6 +9,7 @@ interface WorkspaceHeaderBannerProps {
   meta?: ReactNode;
   actions?: ReactNode;
   compact?: boolean;
+  backgroundImage?: string;
 }
 
 export function WorkspaceHeaderBanner({
@@ -18,24 +19,25 @@ export function WorkspaceHeaderBanner({
   meta,
   actions,
   compact = false,
+  backgroundImage,
 }: WorkspaceHeaderBannerProps) {
   return (
-    <section className="relative overflow-hidden border border-white/10 bg-[#0d1219]">
-      {/* Official Knights of the Round Citadel Background */}
+    <section className="relative overflow-hidden rounded-2xl border border-white/12 bg-[#0d1219]/90 apple-specular shadow-xl shadow-black/35">
+      {/* Chamber-Specific Camelot Architectural Background */}
       <img
-        src={CITADEL_BG_IMG}
+        src={backgroundImage || CITADEL_BG_IMG}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-[0.34] select-none"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-[0.44] select-none"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#080b10]/95 via-[#080b10]/84 to-[#080b10]/62"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#080b10]/94 via-[#080b10]/78 to-[#080b10]/45"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080b10]/90 via-transparent to-[#080b10]/35"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080b10]/92 via-transparent to-[#080b10]/30"
       />
 
       <div
@@ -45,7 +47,7 @@ export function WorkspaceHeaderBanner({
       >
         <div className="flex items-start gap-4 min-w-0 max-w-3xl">
           {/* Official Invisioned Marketing Golden Cyber-Knight Logo */}
-          <div className="hidden sm:block w-14 h-14 shrink-0 overflow-hidden border border-[#d4af37]/45 bg-[#080b10]">
+          <div className="hidden sm:block w-14 h-14 shrink-0 overflow-hidden rounded-xl border border-[#d4af37]/40 bg-[#080b10] shadow-md">
             <img
               src={BRAND_LOGO_IMG}
               alt="Invisioned Marketing — Agentic Systems Consulting"
@@ -109,13 +111,13 @@ export function BrandedModalFrame({
 }: BrandedModalFrameProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
     >
       <div
-        className={`relative w-full ${maxWidthClass} overflow-hidden border border-[#d4af37]/35 bg-[#0d1219] shadow-2xl shadow-black/70`}
+        className={`relative w-full ${maxWidthClass} overflow-hidden rounded-2xl border border-[#d4af37]/30 apple-vibrancy-strong`}
       >
         {/* Official Knights of the Round Citadel Backdrop inside Modal */}
         <img
@@ -134,7 +136,7 @@ export function BrandedModalFrame({
           {/* Modal Brand Header */}
           <div className="flex items-start justify-between gap-4 border-b border-white/10 p-5">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#d4af37]/45 bg-[#080b10]">
+              <div className="w-10 h-10 shrink-0 overflow-hidden rounded-xl border border-[#d4af37]/40 bg-[#080b10]">
                 <img
                   src={BRAND_LOGO_IMG}
                   alt="Invisioned Marketing"
@@ -165,7 +167,7 @@ export function BrandedModalFrame({
               type="button"
               onClick={onClose}
               aria-label={closeLabel}
-              className="p-1.5 text-neutral-400 hover:text-white border border-transparent hover:border-white/15 transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/[0.06] border border-transparent hover:border-white/15 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>

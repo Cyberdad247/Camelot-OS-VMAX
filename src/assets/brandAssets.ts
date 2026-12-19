@@ -4,6 +4,12 @@ import crownFaviconImg from './images/camelot_crown_shield_favicon_1797075646546
 import portfolioSovereignOsImg from './images/portfolio_sovereign_os_1797092214627.jpg';
 import portfolioSpatialForgeImg from './images/portfolio_spatial_forge_1797092214257.jpg';
 import portfolioAudioEngineImg from './images/portfolio_audio_engine_1797092213675.jpg';
+import bifrostSovereignEmpireImg from './images/bifrost_sovereign_empire_1797640243061.jpg';
+import bifrostCloudRelayImg from './images/bifrost_cloud_relay_1797640243888.jpg';
+import bifrostEdgeBastionImg from './images/bifrost_edge_bastion_1797640244999.jpg';
+import castleGreatHallImg from './images/castle_great_hall_1797640245583.jpg';
+import worldTreeSanctumImg from './images/world_tree_sanctum_1797640246444.jpg';
+import watchtowerRampartImg from './images/watchtower_rampart_1797640246870.jpg';
 
 export const BRAND_LOGO_IMG = brandLogoImg;
 export const CITADEL_BG_IMG = citadelBgImg;
@@ -20,6 +26,36 @@ export interface PortfolioImagePreset {
 }
 
 export const PORTFOLIO_IMAGE_PRESETS: PortfolioImagePreset[] = [
+  {
+    key: 'preset:castle-great-hall',
+    label: 'Camelot Castle Grand Hall',
+    src: castleGreatHallImg,
+  },
+  {
+    key: 'preset:bifrost-sovereign',
+    label: 'Sovereign Server Citadel',
+    src: bifrostSovereignEmpireImg,
+  },
+  {
+    key: 'preset:bifrost-bridge',
+    label: 'Bifrost Cloud Relay Bridge',
+    src: bifrostCloudRelayImg,
+  },
+  {
+    key: 'preset:edge-bastion',
+    label: 'Edge Field Alpine Bastion',
+    src: bifrostEdgeBastionImg,
+  },
+  {
+    key: 'preset:world-tree-sanctum',
+    label: 'World Tree Celestial Archive',
+    src: worldTreeSanctumImg,
+  },
+  {
+    key: 'preset:watchtower-rampart',
+    label: 'Defense Watchtower Rampart',
+    src: watchtowerRampartImg,
+  },
   {
     key: 'preset:sovereign-os',
     label: 'Sovereign Spire AI Console',

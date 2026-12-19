@@ -22,6 +22,7 @@ import type {
 } from '../shared/types.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import { BIFROST_CLOUD_RELAY_IMG } from '../assets/camelotMediaAssets.ts';
 
 interface BifrostViewProps {
   snapshot: EcosystemSnapshot;
@@ -277,6 +278,7 @@ export function BifrostView({
     <div className="space-y-8">
       <WorkspaceHeaderBanner
         compact
+        backgroundImage={BIFROST_CLOUD_RELAY_IMG}
         kicker="Invisioned Marketing · Bifrost Omni-Router & Realms"
         title="Bifrost Bridge & 4-Router Inference Mesh"
         description="Governed cross-realm discovery, envelope admission under Sir Heimdall, and live failover routing across Bifrost, 9router, bit-router, and Atlas inference."

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type {
   AccentThemeId,
+  Auth2OperatorSession,
   CartridgeId,
   CartridgeMetadata,
   EcosystemSnapshot,
@@ -48,7 +49,11 @@ import { AvatarKnightCarouselCartridgeView } from './components/AvatarKnightCaro
 import { WatchtowerCartridgeView } from './components/WatchtowerCartridgeView.tsx';
 import { GoogleDriveCartridgeView } from './components/GoogleDriveCartridgeView.tsx';
 import { EmpireTenantLoginModal } from './components/EmpireTenantLoginModal.tsx';
-import { CinematicBioAuthIntro } from './components/CinematicBioAuthIntro.tsx';
+import {
+  CinematicBioAuthIntro,
+  type IntroUnlockMethod,
+} from './components/CinematicBioAuthIntro.tsx';
+import { PhoneQrFacialAuthView } from './components/PhoneQrFacialAuthView.tsx';
 import { TenantVideoCarouselStage } from './components/TenantVideoCarouselStage.tsx';
 import { CreativeMediaStudioView } from './components/CreativeMediaStudioView.tsx';
 import { AgentVideoCartridgeView } from './components/AgentVideoCartridgeView.tsx';
@@ -64,6 +69,14 @@ import {
 } from './components/PwaShellNav.tsx';
 import { useDisplayProfile } from './hooks/useDisplayProfile.ts';
 import { CITADEL_BG_IMG } from './assets/brandAssets.ts';
+import {
+  BIFROST_CLOUD_RELAY_IMG,
+  BIFROST_EDGE_BASTION_IMG,
+  CASTLE_GREAT_HALL_IMG,
+  WATCHTOWER_RAMPART_IMG,
+  WORLD_TREE_SANCTUM_IMG,
+  resolveEmpireRealmArtwork,
+} from './assets/camelotMediaAssets.ts';
 import { AssimilationHudProvider } from './context/AssimilationHudContext.tsx';
 import { UnifiedAssimilationHudOverlay } from './components/UnifiedAssimilationHudOverlay.tsx';
 
@@ -370,8 +383,19 @@ const ACCENT_HEX: Record<AccentThemeId, string> = {
 const SNAPSHOT_CACHE_KEY = 'camelot_ecosystem_snapshot_v16';
 
 function AppShell() {
+  const [qrAuthParams, setQrAuthParams] = useState<{ challengeId: string; nonce: string } | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      const params = new URLSearchParams(window.location.search);
+      const challengeId = params.get('qr_auth');
+      const nonce = params.get('nonce');
+      return challengeId && nonce ? { challengeId, nonce } : null;
+    },
+  );
   const [uxStage, setUxStage] = useState<'intro' | 'tenants' | 'workspace'>('intro');
-  const [pwaAuthMethod, setPwaAuthMethod] = useState<'biometric-scan' | 'webauthn-passkey' | 'skip' | null>(null);
+  const [pwaAuthMethod, setPwaAuthMethod] = useState<IntroUnlockMethod | null>(null);
+  // Auth2 Bearer session held strictly in React memory (never localStorage/sessionStorage)
+  const [auth2Session, setAuth2Session] = useState<Auth2OperatorSession | null>(null);
   const [shellMode, setShellMode] = useState<'admin' | 'public'>('admin');
   const [shellFading, setShellFading] = useState(false);
   const shellTimerRef = useRef<number | null>(null);
@@ -443,8 +467,38 @@ function AppShell() {
   } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [fullScreenCanvas, setFullScreenCanvas] = useState(false);
+  const [contextRibbonOpen, setContextRibbonOpen] = useState(true);
+  const [contextExpanded, setContextExpanded] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<EcosystemSnapshot | null>(null);
+
+  const handleToggleFullScreen = useCallback(() => {
+    setFullScreenCanvas((prev) => {
+      const next = !prev;
+      setSidebarCollapsed(next);
+      try {
+        if (next && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+          void document.documentElement.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // Ignore iframe fullscreen restrictions; expanded full-screen layout still applies
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setFullScreenCanvas(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const switchShellMode = useCallback(
     (targetMode: 'admin' | 'public', nextAdminView?: WorkspaceSectionId) => {
@@ -825,6 +879,27 @@ function AppShell() {
   const ramWorkingMb = snapshot?.hub.activeWorkingSetMb ?? 0;
   const ramCeilingMb = snapshot?.hub.ramCeilingMb ?? 4096;
 
+  if (qrAuthParams) {
+    return (
+      <PhoneQrFacialAuthView
+        challengeId={qrAuthParams.challengeId}
+        nonce={qrAuthParams.nonce}
+        onContinueOnMobile={(session) => {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+          setQrAuthParams(null);
+          if (session) {
+            setAuth2Session(session);
+            setPwaAuthMethod('edge-qr-facial');
+            setUxStage('tenants');
+          } else {
+            setUxStage('intro');
+          }
+        }}
+      />
+    );
+  }
+
   if (shellMode === 'public' && snapshot) {
     return (
       <div
@@ -847,8 +922,11 @@ function AppShell() {
     return (
       <div key="stage-bio-auth" className="min-h-dvh w-full bg-[#06080d] text-[#f5f5f5]">
         <CinematicBioAuthIntro
-          onUnlocked={(method) => {
+          onUnlocked={(method, session) => {
             setPwaAuthMethod(method);
+            if (session) {
+              setAuth2Session(session);
+            }
             setUxStage('tenants');
           }}
         />
@@ -863,6 +941,7 @@ function AppShell() {
         <TenantVideoCarouselStage
           directory={empireDirectory}
           gateSecretRequired={gateSecretRequired}
+          auth2Session={auth2Session}
           onEnterEmpire={(session) => handleEnterEmpireFromStage(session)}
           onDirectoryUpdated={setEmpireDirectory}
           onOpenForgeModal={() => setTenantLoginOpen(true)}
@@ -889,18 +968,37 @@ function AppShell() {
         shellFading ? 'opacity-0 pointer-events-none' : 'animate-page-fade-enter opacity-100'
       }`}
     >
-      {/* Knights of the Round Architectural Workspace Backdrop */}
+      {/* Dynamic Camelot Castle Architectural Workspace Backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#080b10]"
       >
         <img
-          src={CITADEL_BG_IMG}
+          src={
+            activeView === 'watchtower'
+              ? WATCHTOWER_RAMPART_IMG
+              : activeView === 'worldtree' || activeView === 'vault' || activeView === 'cloudbrain'
+                ? WORLD_TREE_SANCTUM_IMG
+                : activeView === 'bifrost' || activeView === 'vps'
+                  ? BIFROST_CLOUD_RELAY_IMG
+                  : activeView === 'shell' || activeView === 'voice'
+                    ? BIFROST_EDGE_BASTION_IMG
+                    : activeView === 'empire' || activeView === 'icm'
+                      ? empireSession
+                        ? resolveEmpireRealmArtwork(
+                            empireSession.tenant.cmsChannel?.channelSlug,
+                            empireSession.tenant.tenantId,
+                          )
+                        : CASTLE_GREAT_HALL_IMG
+                      : activeView === 'excalibur' || activeView === 'knights'
+                        ? CASTLE_GREAT_HALL_IMG
+                        : CITADEL_BG_IMG
+          }
           alt=""
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center opacity-[0.22] select-none"
+          className="h-full w-full object-cover object-center opacity-[0.34] select-none transition-opacity duration-500"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#080b10]/85 via-[#080b10]/74 to-[#080b10]/94" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#080b10]/80 via-[#080b10]/62 to-[#080b10]/92" />
       </div>
 
       {/* Project Crusade Collapsible Left Rail (hidden in compact/handheld PWA mode) */}
@@ -962,14 +1060,158 @@ function AppShell() {
           leaseActive={Boolean(sovereignSession)}
           activeEmpireLabel={
             empireSession && activeEmpireNode
-              ? `${empireSession.tenant.name} · ${activeEmpireNode.name}`
+              ? `${empireSession.tenant.tenantId} · ${empireSession.tenant.name} · ${activeEmpireNode.name}`
               : 'Hardware Empire Deck'
           }
+          contextOpen={contextRibbonOpen}
+          isFullScreen={fullScreenCanvas}
           onSelectHub={() => setUxStage('tenants')}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+          onToggleContext={() => setContextRibbonOpen((v) => !v)}
+          onToggleFullScreen={handleToggleFullScreen}
           onOpenCommand={() => setCommandOpen(true)}
           onOpenCompactMenu={() => setMobileMenuOpen(true)}
         />
+
+        {/* Live Full-Screen Sovereign Context Ribbon & Expandable Chamber Briefing */}
+        {contextRibbonOpen && (
+          <section
+            aria-label="Live Sovereign Context Ribbon"
+            className="shrink-0 border-b border-white/10 apple-vibrancy"
+          >
+            <div className="px-3 sm:px-5 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 font-mono">
+                <span className="text-[#d4af37] uppercase tracking-[0.16em] font-semibold">
+                  {currentViewMeta.label}
+                </span>
+                <span className="text-neutral-600" aria-hidden="true">·</span>
+                <span className="text-neutral-300 truncate">{currentViewMeta.section}</span>
+                {empireSession && (
+                  <>
+                    <span className="hidden md:inline text-neutral-600" aria-hidden="true">·</span>
+                    <span className="hidden md:inline text-cyan-300">
+                      {empireSession.tenant.tenantId}
+                    </span>
+                    {activeEmpireNode && (
+                      <span className="hidden xl:inline text-neutral-400 tabular-nums">
+                        ({activeEmpireNode.name} · {activeEmpireNode.tailscaleIp})
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 font-mono text-[10px]">
+                <span className="hidden sm:inline text-neutral-400 mr-1">
+                  Operator:{' '}
+                  <strong className="text-neutral-100">
+                    {auth2Session?.operator.displayName ||
+                      empireSession?.operatorHandle ||
+                      'Arch-Sovereign'}
+                  </strong>
+                  {pwaAuthMethod && (
+                    <span className="text-cyan-300"> · {pwaAuthMethod}</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('worldtree')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'worldtree'
+                      ? 'border-[#d4af37]/60 bg-[#d4af37]/20 text-[#e5c158]'
+                      : 'border-[#d4af37]/35 bg-[#d4af37]/10 hover:bg-[#d4af37]/18 text-[#e5c158]'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3 text-[#d4af37]" />
+                  Skills Notebook
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContextExpanded((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg border border-cyan-400/35 bg-cyan-400/10 hover:bg-cyan-400/18 text-cyan-200 transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {contextExpanded ? 'Hide Context' : 'Expand Context'}
+                </button>
+              </div>
+            </div>
+
+            {contextExpanded && (
+              <div className="px-3 sm:px-5 lg:px-6 pb-3 pt-2.5 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs bg-[#05080f]/65">
+                <div className="p-3.5 rounded-xl border border-white/10 bg-white/[0.03] apple-specular space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#d4af37]">
+                    Active Castle Chamber
+                  </div>
+                  <div className="font-display text-sm text-white font-semibold">
+                    {currentViewMeta.label}
+                  </div>
+                  <p className="text-[11px] text-neutral-400 leading-relaxed">
+                    {activePillar?.label ?? 'Camelot Pillar'} · {currentViewMeta.section}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-white/10 bg-white/[0.03] apple-specular space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300">
+                    Locked Bifrost Empire
+                  </div>
+                  <div className="font-display text-sm text-white font-semibold truncate">
+                    {empireSession ? empireSession.tenant.name : 'Unbound Hardware Deck'}
+                  </div>
+                  <div className="font-mono text-[11px] text-neutral-400 truncate tabular-nums">
+                    {empireSession
+                      ? `${empireSession.tenant.tenantId} · ${empireSession.tenant.tailnetDomain} · ${empireSession.tenant.nodes.length} nodes`
+                      : 'Open Bifrost Bridge to lock an empire tenant ID.'}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-white/10 bg-white/[0.03] apple-specular space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-400">
+                    Operator &amp; Authority Context
+                  </div>
+                  <div className="font-display text-sm text-white font-semibold truncate">
+                    {auth2Session?.operator.displayName ||
+                      empireSession?.operatorHandle ||
+                      'Arch-Sovereign'}
+                  </div>
+                  <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
+                    Epoch {snapshot?.hub.authorityEpoch ?? 14} · RAM {ramWorkingMb}/{ramCeilingMb}MB ·{' '}
+                    <span className={sovereignSession ? 'text-emerald-400' : 'text-[#d4af37]'}>
+                      {sovereignSession ? 'Lease Active' : 'Vault Sealed'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-white/10 bg-white/[0.03] apple-specular flex flex-col justify-between gap-2">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                    Context Navigation · {visiblePillars.length} Mounted
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setUxStage('tenants')}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-mono border border-[#d4af37]/45 text-[#d4af37] hover:bg-[#d4af37] hover:text-[#080b10] transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Bifrost Bridge
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('excalibur')}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-mono border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/15 transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Excalibur Gate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('worldtree')}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-mono border border-[#d4af37]/45 bg-[#d4af37]/10 text-[#e5c158] hover:bg-[#d4af37]/20 transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Skills Notebook
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {passportBanner && (
           <div
@@ -1038,10 +1280,10 @@ function AppShell() {
             className={
               activeView === 'worldtree'
                 ? 'flex-1 min-h-0 w-full flex flex-col pb-16 lg:pb-0'
-                : `w-full mx-auto pb-20 lg:pb-8 ${
+                : `w-full pb-20 lg:pb-8 ${
                     activeView === 'forge' || activeView === 'citadel3d'
-                      ? 'p-3 sm:p-4 max-w-[1640px]'
-                      : 'p-4 lg:p-7 max-w-[1440px]'
+                      ? 'p-2.5 sm:p-4'
+                      : 'px-3 sm:px-5 lg:px-6 py-4 lg:py-5'
                   }`
             }
           >
@@ -1115,10 +1357,12 @@ function AppShell() {
                     <TailscaleEmpireCartridgeView
                       snapshot={snapshot}
                       empireSession={empireSession}
+                      auth2Session={auth2Session}
                       selectedNodeId={selectedEmpireNodeId}
                       onSelectNode={setSelectedEmpireNodeId}
                       onNavigate={setActiveView}
                       onOpenTenantLogin={() => setUxStage('tenants')}
+                      onTenantUpdated={handleTenantUpdated}
                       onRefresh={fetchSnapshot}
                       icmHub={
                         <IcmWorkspaceHubView
@@ -1227,6 +1471,7 @@ function AppShell() {
                       setExcaliburInitialMode('authority');
                       setActiveView('excalibur');
                     }}
+                    onNavigateToEmpire={() => setActiveView('empire')}
                   />
                 )}
               {activeView === 'forge' && (

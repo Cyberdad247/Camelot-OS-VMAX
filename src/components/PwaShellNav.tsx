@@ -1,11 +1,14 @@
 import {
   AudioLines,
+  Compass,
   Film,
   Fingerprint,
   Globe,
   Layers,
   Lock,
+  Maximize2,
   Menu,
+  Minimize2,
   Network,
   PanelLeftClose,
   PanelLeftOpen,
@@ -86,10 +89,10 @@ function FlatNavGroups({
           return (
             <div
               key={pillar.id}
-              className={`group flex items-center gap-1 pr-1.5 border transition-colors ${
+              className={`group flex items-center gap-1 pr-1.5 rounded-lg border transition-all ${
                 active
-                  ? 'bg-[#121924] text-white border-[#d4af37]/45'
-                  : 'border-transparent text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04]'
+                  ? 'bg-white/[0.08] text-white border-[#d4af37]/40 apple-specular'
+                  : 'border-transparent text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.05]'
               }`}
             >
               <button
@@ -151,10 +154,10 @@ function FlatNavGroups({
           return (
             <div
               key={pillar.id}
-              className={`group flex items-center gap-1 pr-1.5 border transition-colors ${
+              className={`group flex items-center gap-1 pr-1.5 rounded-lg border transition-all ${
                 active
-                  ? 'bg-[#121924] text-white border-[#d4af37]/45'
-                  : 'border-transparent text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04]'
+                  ? 'bg-white/[0.08] text-white border-[#d4af37]/40 apple-specular'
+                  : 'border-transparent text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.05]'
               }`}
             >
               <button
@@ -219,11 +222,23 @@ function FlatNavGroups({
         </div>
         <button
           type="button"
+          onClick={() => onSelectView('worldtree')}
+          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-all cursor-pointer ${
+            activeView === 'worldtree'
+              ? 'text-[#e5c158] bg-white/[0.08]'
+              : 'text-neutral-300 hover:text-white hover:bg-white/[0.05]'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0 text-[#d4af37]" />
+          <span className="truncate">Skills Notebook</span>
+        </button>
+        <button
+          type="button"
           onClick={() => onSelectView('forge')}
-          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer ${
+          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-all cursor-pointer ${
             activeView === 'forge'
-              ? 'text-[#d4af37] bg-[#121924]'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+              ? 'text-[#d4af37] bg-white/[0.08]'
+              : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
           }`}
         >
           <Sparkles className="w-4 h-4 shrink-0 text-[#d4af37]" />
@@ -294,18 +309,18 @@ export function PwaSidebarRail({
 }: PwaSidebarRailProps) {
   return (
     <aside
-      className={`relative z-10 flex h-full flex-col shrink-0 border-r border-white/10 bg-[#080b10] transition-all duration-200 overflow-hidden ${
+      className={`relative z-10 flex h-full flex-col shrink-0 border-r border-white/10 apple-vibrancy transition-all duration-200 overflow-hidden ${
         collapsed ? 'w-0 border-r-0' : 'w-60'
       }`}
     >
       {/* Minimal Brand Header */}
-      <div className="h-10 px-3.5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
+      <div className="h-11 px-3.5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
         <button
           type="button"
           onClick={() => listProps.onSelectView('empire')}
           className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
         >
-          <div className="w-6 h-6 shrink-0 overflow-hidden border border-[#d4af37]/45 bg-[#080b10]">
+          <div className="w-6 h-6 shrink-0 overflow-hidden rounded-md border border-[#d4af37]/45 bg-[#080b10]">
             <img
               src={BRAND_LOGO_IMG}
               alt="Camelot-OS"
@@ -358,8 +373,12 @@ interface PwaTopHeaderProps {
   epoch: number;
   leaseActive: boolean;
   activeEmpireLabel?: string;
+  contextOpen?: boolean;
+  isFullScreen?: boolean;
   onSelectHub?: () => void;
   onToggleSidebar: () => void;
+  onToggleContext?: () => void;
+  onToggleFullScreen?: () => void;
   onOpenCommand: () => void;
   onOpenCompactMenu: () => void;
 }
@@ -375,20 +394,24 @@ export function PwaTopHeader({
   epoch,
   leaseActive,
   activeEmpireLabel,
+  contextOpen = true,
+  isFullScreen = false,
   onSelectHub,
   onToggleSidebar,
+  onToggleContext,
+  onToggleFullScreen,
   onOpenCommand,
   onOpenCompactMenu,
 }: PwaTopHeaderProps) {
   return (
-    <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 bg-[#080b10]">
+    <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 apple-vibrancy">
       <div className="flex items-center gap-2 min-w-0">
         {compact ? (
           <button
             type="button"
             onClick={onOpenCompactMenu}
             aria-label="Open navigation menu"
-            className="p-1 text-neutral-400 hover:text-white cursor-pointer"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
           >
             <Menu className="w-4 h-4" />
           </button>
@@ -398,7 +421,7 @@ export function PwaTopHeader({
             onClick={onToggleSidebar}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={sidebarCollapsed ? 'Expand navigation rail' : 'Collapse navigation rail'}
-            className="p-1 text-neutral-400 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="w-4 h-4" />
@@ -412,7 +435,7 @@ export function PwaTopHeader({
           src={CROWN_FAVICON_IMG}
           alt="Camelot-OS"
           referrerPolicy="no-referrer"
-          className="w-4 h-4 shrink-0 object-cover border border-[#d4af37]/40 bg-[#080b10]"
+          className="w-4 h-4 shrink-0 rounded object-cover border border-[#d4af37]/40 bg-[#080b10]"
         />
 
         <div className="font-mono text-[11px] text-neutral-400 truncate">
@@ -427,13 +450,13 @@ export function PwaTopHeader({
       </div>
 
       {/* Right: Slim Project Crusade Telemetry Strip + Active Empire Node + Jump + Install */}
-      <div className="flex items-center gap-2.5 shrink-0 font-mono text-[10px]">
+      <div className="flex items-center gap-2 shrink-0 font-mono text-[10px]">
         {activeEmpireLabel && (
           <button
             type="button"
             onClick={onSelectHub}
             title="Switch Arch-Sovereign Tailscale Empire Node"
-            className="hidden md:inline-flex items-center gap-1.5 px-2 py-1 text-[10px] text-neutral-200 bg-[#0d1219] border border-white/12 hover:border-[#d4af37]/55 transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] text-neutral-200 bg-white/[0.04] border border-white/12 hover:border-[#d4af37]/50 transition-all apple-press cursor-pointer"
           >
             <Network className="w-3 h-3 text-[#d4af37]" />
             <span>{activeEmpireLabel}</span>
@@ -457,10 +480,48 @@ export function PwaTopHeader({
           </span>
         </div>
 
+        {onToggleContext && (
+          <button
+            type="button"
+            onClick={onToggleContext}
+            aria-pressed={contextOpen}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer ${
+              contextOpen
+                ? 'bg-cyan-400/15 text-cyan-200 border-cyan-400/45'
+                : 'text-neutral-300 bg-white/[0.04] border-white/12 hover:border-cyan-400/45 hover:text-white'
+            }`}
+            title="Toggle Sovereign Context Ribbon"
+          >
+            <Compass className="w-3 h-3 text-cyan-300" />
+            <span className="hidden sm:inline">Context</span>
+          </button>
+        )}
+
+        {onToggleFullScreen && (
+          <button
+            type="button"
+            onClick={onToggleFullScreen}
+            aria-pressed={isFullScreen}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer ${
+              isFullScreen
+                ? 'bg-[#d4af37]/20 text-[#e5c158] border-[#d4af37]/55'
+                : 'text-neutral-300 bg-white/[0.04] border-white/12 hover:border-[#d4af37]/50 hover:text-white'
+            }`}
+            title={isFullScreen ? 'Exit Full-Screen Canvas' : 'Expand Full-Screen Canvas'}
+          >
+            {isFullScreen ? (
+              <Minimize2 className="w-3 h-3 text-[#d4af37]" />
+            ) : (
+              <Maximize2 className="w-3 h-3 text-[#d4af37]" />
+            )}
+            <span className="hidden md:inline">{isFullScreen ? 'Exit Full' : 'Full Screen'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onOpenCommand}
-          className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-neutral-300 bg-[#0d1219] border border-white/12 hover:border-[#d4af37]/50 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] text-neutral-300 bg-white/[0.04] border border-white/12 hover:border-[#d4af37]/50 transition-all apple-press whitespace-nowrap shrink-0 cursor-pointer"
           title="Quick Jump (Ctrl+K / Cmd+K)"
         >
           <Search className="w-3 h-3 text-[#d4af37]" />
@@ -502,7 +563,7 @@ export function PwaBottomDock({
   return (
     <nav
       aria-label="PWA Bottom Navigation"
-      className="z-40 shrink-0 border-t border-white/10 bg-[#080b10]/95 pb-[env(safe-area-inset-bottom)]"
+      className="z-40 shrink-0 border-t border-white/10 apple-vibrancy pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-6 h-14">
         {COMPACT_DOCK_TABS.map((item) => {

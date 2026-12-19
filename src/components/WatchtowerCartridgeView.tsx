@@ -12,6 +12,7 @@ import type {
   EmpireTenantSession,
   WorkspaceSectionId,
 } from '../shared/types.ts';
+import { WATCHTOWER_RAMPART_IMG } from '../assets/camelotMediaAssets.ts';
 
 interface WatchtowerCartridgeViewProps {
   empireSession: EmpireTenantSession;
@@ -50,47 +51,65 @@ export function WatchtowerCartridgeView({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-emerald-400">
-            SLOT-10 Cartridge · Defense Watchtower ({tenant.tailnetDomain})
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-wide mt-1">
-            Zero-Trust Tailscale Watchtower
-          </h1>
-          <p className="text-xs text-neutral-400 mt-1">
-            Dedicated perimeter defense cartridge guarding {tenant.name}&apos;s Local OS Node, Bifrost
-            Bridge, and Edge Command Center.
-          </p>
-        </div>
+      <header className="relative overflow-hidden border border-white/12 bg-[#0a0f16]">
+        <img
+          src={WATCHTOWER_RAMPART_IMG}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-48 select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070b12]/94 via-[#070b12]/76 to-[#070b12]/42"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070b12]/90 via-transparent to-[#070b12]/28"
+        />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleAction('sweep')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#121924] hover:bg-[#1a2434] text-white border border-white/15 cursor-pointer disabled:opacity-50"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            {busy ? 'Sweeping…' : 'Run Watchtower Sweep'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleAction('toggle-lockdown')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border cursor-pointer disabled:opacity-50 ${
-              wt.status === 'LOCKDOWN'
-                ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200 hover:bg-emerald-950/60'
-                : 'bg-rose-950/40 border-rose-500/50 text-rose-200 hover:bg-rose-950/60'
-            }`}
-          >
-            {wt.status === 'LOCKDOWN' ? (
-              <Unlock className="w-3.5 h-3.5" />
-            ) : (
-              <Lock className="w-3.5 h-3.5" />
-            )}
-            {wt.status === 'LOCKDOWN' ? 'Release Lockdown' : 'Seal Lockdown'}
-          </button>
+        <div className="relative z-10 p-5 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-emerald-400">
+              SLOT-10 Cartridge · Defense Watchtower ({tenant.tailnetDomain})
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-wide mt-1">
+              Zero-Trust Tailscale Watchtower
+            </h1>
+            <p className="text-xs text-neutral-300 mt-1 max-w-2xl">
+              Dedicated perimeter defense cartridge guarding {tenant.name}&apos;s Local OS Node, Bifrost
+              Bridge, and Edge Command Center.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleAction('sweep')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#0c121c]/90 hover:bg-[#152030] text-white border border-white/18 cursor-pointer disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              {busy ? 'Sweeping…' : 'Run Watchtower Sweep'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleAction('toggle-lockdown')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border cursor-pointer disabled:opacity-50 ${
+                wt.status === 'LOCKDOWN'
+                  ? 'bg-emerald-950/65 border-emerald-500/55 text-emerald-200 hover:bg-emerald-950/80'
+                  : 'bg-rose-950/65 border-rose-500/55 text-rose-200 hover:bg-rose-950/80'
+              }`}
+            >
+              {wt.status === 'LOCKDOWN' ? (
+                <Unlock className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              {wt.status === 'LOCKDOWN' ? 'Release Lockdown' : 'Seal Lockdown'}
+            </button>
+          </div>
         </div>
       </header>
 

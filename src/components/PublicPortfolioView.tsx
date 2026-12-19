@@ -14,6 +14,7 @@ import {
   Globe,
   GraduationCap,
   Image as ImageIcon,
+  Layers,
   LayoutDashboard,
   Mail,
   MapPin,
@@ -40,6 +41,7 @@ import {
 import { BrandedModalFrame } from './BrandChrome.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { createAvatarKnightAssembly } from './three/knightBuilder.ts';
+import { renderExpressionEngineTemplate } from './ExpressionEngineTenantProfilePanel.tsx';
 
 interface PublicPortfolioViewProps {
   snapshot: EcosystemSnapshot;
@@ -829,6 +831,69 @@ export function PublicPortfolioView({
               </div>
             ))}
           </div>
+
+          {/* ExpressionEngine Synced Sovereign Tenant Profile Showcase */}
+          {cms.syncedTenantProfile && (
+            <div className="glass-panel p-6 sm:p-8 border-[#d4af37]/30 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-[#d4af37]">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>
+                      Sovereign Tenant Profile · {cms.syncedTenantProfile.eeProfile.channelTitle}
+                    </span>
+                  </div>
+                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-white">
+                    {cms.syncedTenantProfile.eeProfile.siteName}
+                  </h2>
+                </div>
+                <div className="font-mono text-xs text-neutral-400">
+                  <span>{cms.syncedTenantProfile.tailnetDomain}</span>
+                  <span aria-hidden="true"> · </span>
+                  <span className="text-cyan-300">
+                    {cms.syncedTenantProfile.eeProfile.publishStatus}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-sm sm:text-base text-neutral-200 leading-relaxed">
+                {renderExpressionEngineTemplate(
+                  cms.syncedTenantProfile.eeProfile.templateMarkup,
+                  cms.syncedTenantProfile.eeProfile.templateVariables,
+                  cms.syncedTenantProfile.eeProfile.customFields,
+                )}
+              </p>
+
+              {cms.syncedTenantProfile.eeProfile.portfolioSync.showCustomFieldsOnPublic &&
+                cms.syncedTenantProfile.eeProfile.customFields.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {cms.syncedTenantProfile.eeProfile.customFields.map((field) => (
+                      <div
+                        key={field.id}
+                        className="border border-white/10 bg-[#080d16]/75 px-3.5 py-2.5 space-y-0.5"
+                      >
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-400 truncate">
+                          {field.label}
+                        </div>
+                        <div className="text-xs font-medium text-white truncate">{field.value}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {cms.syncedTenantProfile.eeProfile.portfolioSync.showMemberGroupsOnPublic &&
+                cms.syncedTenantProfile.eeProfile.memberGroups.length > 0 && (
+                  <div className="pt-2 border-t border-white/10 font-mono text-xs text-neutral-400">
+                    Governance Role Groups:{' '}
+                    <span className="text-neutral-200">
+                      {cms.syncedTenantProfile.eeProfile.memberGroups
+                        .map((g) => g.name)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                )}
+            </div>
+          )}
         </section>
 
         {/* 2. ABOUT PAGE — "My Story" + Framed Portrait + Horizontal Journey Timeline */}

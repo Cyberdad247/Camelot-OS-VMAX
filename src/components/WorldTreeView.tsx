@@ -41,6 +41,7 @@ import {
   WorldTreeAudioOverviewPlayer,
   type AudioOverviewTurn,
 } from './WorldTreeAudioOverviewPlayer.tsx';
+import { SkillsNotebookStudio } from './SkillsNotebookStudio.tsx';
 
 interface WorldTreeViewProps {
   snapshot: EcosystemSnapshot;
@@ -53,6 +54,7 @@ interface WorldTreeViewProps {
 type SynthesisMode = 'study_guide' | 'qa' | 'architecture_brief' | 'audio_overview';
 type ReaderMode = 'read' | 'split' | 'edit';
 type MobilePane = 'sources' | 'reader' | 'studio';
+type StudioPaneMode = 'skills' | 'synth';
 
 interface FlattenedSource {
   file: WorldTreeRepoFile;
@@ -128,7 +130,8 @@ export function WorldTreeView({
   // Inline Notice Banner
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
 
-  // AI Studio Synthesis & Audio Overview State
+  // AI Studio Synthesis, Skills Studio & Audio Overview State
+  const [studioPaneMode, setStudioPaneMode] = useState<StudioPaneMode>('skills');
   const [synthMode, setSynthMode] = useState<SynthesisMode>('study_guide');
   const [synthPrompt, setSynthPrompt] = useState('');
   const [synthBusy, setSynthBusy] = useState(false);
@@ -265,12 +268,27 @@ export function WorldTreeView({
     activeEntry?.levelId ??
     (selectedLevelFilter !== 'ALL' ? selectedLevelFilter : 'L2');
 
+  const skillsRepo = useMemo(() => {
+    if (!activeTenant) return null;
+    for (const lvl of activeTenant.levels) {
+      const found = lvl.repositories.find((r) => r.slug.includes('skills-notebook'));
+      if (found) return found;
+    }
+    return null;
+  }, [activeTenant]);
+
+  const skillsRepoFileIds = useMemo(
+    () => (skillsRepo ? skillsRepo.files.map((f) => f.id) : []),
+    [skillsRepo],
+  );
+
   const defaultIngestionRepoId = useMemo(() => {
     if (activeEntry?.repo.id) return activeEntry.repo.id;
+    if (skillsRepo?.id) return skillsRepo.id;
     if (!activeTenant) return '';
     const l2 = activeTenant.levels.find((l) => l.levelId === 'L2');
     return l2?.repositories[0]?.id ?? activeTenant.levels[0]?.repositories[0]?.id ?? '';
-  }, [activeEntry, activeTenant]);
+  }, [activeEntry, skillsRepo, activeTenant]);
 
   // Sync draft editor buffer when active file changes
   useEffect(() => {
@@ -567,18 +585,85 @@ export function WorldTreeView({
     }
   };
 
-  const handleJumpToCitation = (citationIndex: number) => {
-    const cited = synthResult?.sourcesUsed.find((c) => c.citationIndex === citationIndex);
-    if (!cited) return;
+  const handleJumpToCitationRef = useCallback((cited: CitedSourceRef) => {
     setSelectedFileId(cited.id);
     setSelectedRepoId(cited.repoId);
     setReaderMode('read');
     setMobilePane('reader');
-    setCitationFocusBanner({ citationIndex, title: cited.title });
+    setCitationFocusBanner({ citationIndex: cited.citationIndex, title: cited.title });
     if (readerScrollRef.current) {
       readerScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }, []);
+
+  const handleJumpToCitation = (citationIndex: number) => {
+    const cited = synthResult?.sourcesUsed.find((c) => c.citationIndex === citationIndex);
+    if (!cited) return;
+    handleJumpToCitationRef(cited);
   };
+
+  const handleFocusSkillsNotebook = useCallback(() => {
+    if (!skillsRepo) return;
+    setSelectedLevelFilter('ALL');
+    setSearchQuery('');
+    setCheckedSourceIds(skillsRepo.files.map((f) => f.id));
+    if (skillsRepo.files[0]) {
+      setSelectedRepoId(skillsRepo.id);
+      setSelectedFileId(skillsRepo.files[0].id);
+      setReaderMode('read');
+    }
+    setStudioPaneMode('skills');
+    setMobilePane('studio');
+    setNotice({
+      tone: 'ok',
+      text: `Focused NotebookLM Skills Notebook (${skillsRepo.files.length} sources checked for Grill With Me & Apple HIG).`,
+    });
+  }, [skillsRepo]);
+
+  const handleSaveSkillNote = useCallback(
+    async (title: string, content: string, targetRepoId?: string): Promise<boolean> => {
+      if (!activeTenant || !activeNodeHost) return false;
+      const repoId = targetRepoId || skillsRepo?.id || defaultIngestionRepoId;
+      if (!repoId) return false;
+      try {
+        const res = await fetch(
+          `/api/worldtree-brain/tenants/${encodeURIComponent(activeTenant.id)}/repos/${encodeURIComponent(repoId)}/sources`,
+          {
+            method: 'POST',
+            headers: buildHeaders(),
+            body: JSON.stringify({
+              title,
+              kind: 'notebook',
+              content,
+              nodeId: activeNodeHost.nodeId,
+            }),
+          },
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          setNotice({ tone: 'warn', text: data.error || 'Could not save to Skills Notebook.' });
+          return false;
+        }
+        setPayload(data as WorldTreeCloudBrainPayload);
+        if (data.file?.id) {
+          setSelectedFileId(data.file.id);
+          setSelectedRepoId(repoId);
+          setCheckedSourceIds((prev) => Array.from(new Set([...prev, data.file.id])));
+          setReaderMode('read');
+        }
+        setNotice({ tone: 'ok', text: `Saved "${title}" into your NotebookLM Skills Notebook.` });
+        if (onRefresh) await onRefresh();
+        return true;
+      } catch (err) {
+        setNotice({
+          tone: 'warn',
+          text: err instanceof Error ? err.message : 'Failed saving to Skills Notebook.',
+        });
+        return false;
+      }
+    },
+    [activeTenant, activeNodeHost, skillsRepo?.id, defaultIngestionRepoId, buildHeaders, onRefresh],
+  );
 
   const handleSwitchTenant = (nextTenantId: string) => {
     setSelectedFileId('');
@@ -648,7 +733,7 @@ export function WorldTreeView({
             aria-label="Active Library Tenant"
             value={activeTenant.id}
             onChange={(e) => handleSwitchTenant(e.target.value)}
-            className="bg-[#080b10] border border-white/15 px-2.5 py-1 text-xs font-medium text-white focus:outline-none focus:border-[#d4af37] cursor-pointer"
+            className="rounded-lg bg-[#080b10] border border-white/15 px-2.5 py-1 text-xs font-medium text-white focus:outline-none focus:border-[#d4af37] cursor-pointer"
           >
             {payload.tenants.map((t) => (
               <option key={t.id} value={t.id}>
@@ -664,7 +749,7 @@ export function WorldTreeView({
             onChange={(e) =>
               setSelectedLevelFilter(e.target.value as 'ALL' | WorldTreeLevelId)
             }
-            className="bg-[#080b10] border border-white/15 px-2.5 py-1 text-xs font-mono text-neutral-200 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+            className="rounded-lg bg-[#080b10] border border-white/15 px-2.5 py-1 text-xs font-mono text-neutral-200 focus:outline-none focus:border-[#d4af37] cursor-pointer"
           >
             <option value="ALL">All Strata (L1–L7)</option>
             {activeTenant.levels.map((lvl) => (
@@ -673,6 +758,17 @@ export function WorldTreeView({
               </option>
             ))}
           </select>
+
+          {skillsRepo && (
+            <button
+              type="button"
+              onClick={handleFocusSkillsNotebook}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#d4af37]/45 bg-[#d4af37]/12 hover:bg-[#d4af37]/20 text-[#e5c158] transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#d4af37]" />
+              Skills Notebook ({skillsRepo.files.length})
+            </button>
+          )}
 
           {/* Clean Unboxed Metadata */}
           <div className="hidden lg:flex items-center gap-2 text-xs font-mono text-neutral-400 tabular-nums">
@@ -777,7 +873,7 @@ export function WorldTreeView({
       )}
 
       {/* Three-Pane Full-Screen Workspace */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[310px_minmax(0,1fr)_390px] divide-y xl:divide-y-0 xl:divide-x divide-white/10">
+      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)_440px] divide-y xl:divide-y-0 xl:divide-x divide-white/10">
         {/* PANE 1: SOURCES & LIBRARY SHELF */}
         <aside
           aria-label="Sources & Library Shelf"
@@ -1215,19 +1311,19 @@ export function WorldTreeView({
           )}
         </section>
 
-        {/* PANE 3: AI STUDIO & AUDIO OVERVIEW */}
+        {/* PANE 3: SKILLS NOTEBOOK STUDIO & AI SYNTHESIS */}
         <aside
-          aria-label="AI Studio and Audio Overview"
+          aria-label="Skills Notebook Studio and AI Overview"
           className={`min-h-0 flex-col bg-[#0a0e15] ${
             mobilePane === 'studio' ? 'flex' : 'hidden xl:flex'
           }`}
         >
-          <div className="p-3.5 border-b border-white/10 shrink-0 space-y-3">
+          <div className="p-3.5 border-b border-white/10 shrink-0 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#d4af37]" />
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-white">
-                  AI Studio
+                  {studioPaneMode === 'skills' ? 'Skills Studio' : 'AI Studio'}
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-neutral-400 tabular-nums">
@@ -1235,19 +1331,77 @@ export function WorldTreeView({
               </span>
             </div>
 
-            {/* Audio Overview Player Module */}
-            <WorldTreeAudioOverviewPlayer
-              audioUrl={audioUrl}
-              turns={audioTurns}
-              busy={audioBusy}
-              airGapped={effectiveAirGapped}
-              sourceScopeLabel={sourceScopeLabel}
-              onGenerate={() => void handleGenerateAudioOverview()}
-            />
+            {/* Pane 3 Top Segmented Switch: Skills Studio vs Notebook Synth */}
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#080b10] border border-white/10"
+              role="tablist"
+              aria-label="Studio Pane Mode"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={studioPaneMode === 'skills'}
+                onClick={() => setStudioPaneMode('skills')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer active:scale-[0.985] ${
+                  studioPaneMode === 'skills'
+                    ? 'bg-[#d4af37] text-[#080b10] font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Skills Studio
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={studioPaneMode === 'synth'}
+                onClick={() => setStudioPaneMode('synth')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer active:scale-[0.985] ${
+                  studioPaneMode === 'synth'
+                    ? 'bg-[#d4af37] text-[#080b10] font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Notebook Synth &amp; Audio
+              </button>
+            </div>
           </div>
 
-          {/* Grounded Synthesis Controls & Output */}
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {studioPaneMode === 'skills' ? (
+            <SkillsNotebookStudio
+              tenantId={activeTenant.id}
+              nodeId={activeNodeHost.nodeId}
+              sourceIds={
+                checkedSourceIds.length > 0
+                  ? checkedSourceIds
+                  : skillsRepoFileIds.length > 0
+                    ? skillsRepoFileIds
+                    : activeEntry
+                      ? [activeEntry.file.id]
+                      : []
+              }
+              skillsRepoId={skillsRepo?.id ?? defaultIngestionRepoId}
+              skillsSourceCount={skillsRepo?.files.length ?? 0}
+              airGapped={effectiveAirGapped}
+              buildHeaders={buildHeaders}
+              onJumpToCitation={handleJumpToCitationRef}
+              onSaveSkillNote={handleSaveSkillNote}
+              onFocusSkillsNotebook={handleFocusSkillsNotebook}
+            />
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="p-3.5 border-b border-white/10 shrink-0">
+                <WorldTreeAudioOverviewPlayer
+                  audioUrl={audioUrl}
+                  turns={audioTurns}
+                  busy={audioBusy}
+                  airGapped={effectiveAirGapped}
+                  sourceScopeLabel={sourceScopeLabel}
+                  onGenerate={() => void handleGenerateAudioOverview()}
+                />
+              </div>
+
+              {/* Grounded Synthesis Controls & Output */}
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="p-3.5 border-b border-white/10 space-y-2.5 shrink-0">
               <div className="grid grid-cols-4 gap-1 p-1 bg-[#080b10] border border-white/10">
                 {(
@@ -1401,6 +1555,8 @@ export function WorldTreeView({
               )}
             </div>
           </div>
+          </div>
+          )}
         </aside>
       </div>
 

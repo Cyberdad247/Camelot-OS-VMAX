@@ -15,6 +15,7 @@ import {
   GraduationCap,
   HelpCircle,
   ImagePlus,
+  Layers,
   Link2,
   Lock,
   Mail,
@@ -50,6 +51,7 @@ import {
   resolvePortfolioImageUrl,
 } from '../assets/brandAssets.ts';
 import { WorkspaceHeaderBanner } from './BrandChrome.tsx';
+import { renderExpressionEngineTemplate } from './ExpressionEngineTenantProfilePanel.tsx';
 
 interface PortfolioAdminHubViewProps {
   snapshot: EcosystemSnapshot;
@@ -57,6 +59,7 @@ interface PortfolioAdminHubViewProps {
   onRefresh: () => Promise<void>;
   onOpenPublicPortfolio: () => void;
   onNavigateToExcalibur: () => void;
+  onNavigateToEmpire?: () => void;
 }
 
 type AdminSection =
@@ -141,6 +144,7 @@ export function PortfolioAdminHubView({
   onRefresh,
   onOpenPublicPortfolio,
   onNavigateToExcalibur,
+  onNavigateToEmpire,
 }: PortfolioAdminHubViewProps) {
   const cms = snapshot.portfolioCms;
   const [section, setSection] = useState<AdminSection>('overview');
@@ -1008,6 +1012,93 @@ export function PortfolioAdminHubView({
                   <div className="text-xs text-neutral-400">{unreadMessages} unread</div>
                 </div>
               </div>
+
+              {/* ExpressionEngine Synced Tenant Profile Card */}
+              {cms.syncedTenantProfile ? (
+                <div className="glass-panel p-5 border-[#d4af37]/35 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#d4af37]">
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>
+                          ExpressionEngine Synced Tenant Profile · {cms.syncedTenantProfile.eeProfile.entryId}
+                        </span>
+                      </div>
+                      <h2 className="font-display text-lg font-semibold text-white">
+                        {cms.syncedTenantProfile.eeProfile.siteName}
+                      </h2>
+                      <div className="text-xs font-mono text-neutral-400">
+                        <span>{cms.syncedTenantProfile.eeProfile.channelTitle}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{cms.syncedTenantProfile.tailnetDomain}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>Status: {cms.syncedTenantProfile.eeProfile.publishStatus}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>
+                          Synced {new Date(cms.syncedTenantProfile.syncedAt).toLocaleTimeString()}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {onNavigateToEmpire && (
+                        <button
+                          type="button"
+                          onClick={onNavigateToEmpire}
+                          className="px-3 py-1.5 text-xs font-medium border border-white/15 bg-white/[0.03] hover:border-[#d4af37]/60 text-neutral-200 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Edit in Empire Deck
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onOpenPublicPortfolio}
+                        className="px-3 py-1.5 text-xs font-semibold bg-[#d4af37] hover:bg-[#e1be4d] text-[#080b10] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        View Public Showcase
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border border-white/10 bg-[#070b12] px-4 py-3 text-xs text-neutral-200 leading-relaxed">
+                    {renderExpressionEngineTemplate(
+                      cms.syncedTenantProfile.eeProfile.templateMarkup,
+                      cms.syncedTenantProfile.eeProfile.templateVariables,
+                      cms.syncedTenantProfile.eeProfile.customFields,
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                    {cms.syncedTenantProfile.eeProfile.customFields.slice(0, 4).map((field) => (
+                      <div key={field.id} className="border border-white/10 bg-white/[0.02] px-3 py-2">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-400 truncate">
+                          {field.label}
+                        </div>
+                        <div className="text-xs font-medium text-white truncate mt-0.5">
+                          {field.value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="glass-panel p-4 border-white/10 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-neutral-300">
+                    <Layers className="w-4 h-4 text-[#d4af37] shrink-0" />
+                    <span>
+                      ExpressionEngine Tenant Profile sync is ready — push any Hardware Empire profile from the Empire Deck or Channel Carousel to publish live here.
+                    </span>
+                  </div>
+                  {onNavigateToEmpire && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToEmpire}
+                      className="px-3 py-1.5 text-xs font-medium border border-[#d4af37]/45 text-[#d4af37] hover:bg-[#d4af37]/10 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Open Empire Profile CMS
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Guided Setup Checklist + 1-Click Starter Templates (Built for Non-Tech Users!) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
